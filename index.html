@@ -700,7 +700,7 @@ async function viewUsers(){
   if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
   const isAdmin = profile.role_id==='admin';
   p.innerHTML=`<div class="card"><h2>الحسابات</h2>
-  <table><thead><tr><th>الاسم</th><th>البريد</th><th>الوظيفة</th><th>الحالة</th><th>النطاق</th><th>إجراء</th></tr></thead><tbody>
+  <table><thead><tr><th>الاسم</th><th>البريد</th><th>الوظيفة</th><th>الحالة</th><th>النطاق</th><th>رؤية الدرجات</th><th>إجراء</th></tr></thead><tbody>
   ${(profs||[]).map(u=>{
      const us=(scopesAll||[]).filter(s=>s.user_id===u.id);
      return `<tr>
@@ -709,10 +709,11 @@ async function viewUsers(){
        <td>${ROLE_AR[u.role_id]||u.role_id}</td>
        <td><span class="pill ${u.status==='active'?'ok':(u.status==='pending'?'warn':'')}">${STATUS_AR[u.status]||u.status}</span></td>
        <td>${us.length? us.map(s=>s.level).join('، ') : '—'}</td>
+       <td>${(isAdmin && u.id!==profile.id)?`<button class="ghost gacc" data-id="${u.id}" data-allow="${u.can_view_results?'0':'1'}">${u.can_view_results?'إلغاء':'تمكين'}</button>`:(u.can_view_results?'مُمكّن':'—')}</td>
        <td>${isAdmin?`<button class="ghost" data-uid="${u.id}" data-name="${esc(u.full_name||u.email)}">تعديل</button>`:'—'}</td>
      </tr>`;}).join('')}
   </tbody></table>
-  <p class="muted">تعديل الحساب: الوظيفة والحالة والنطاق. لا يستطيع أي مستخدم تعديل وظيفته أو صلاحياته بنفسه.</p></div>
+  <p class="muted">تعديل الحساب: الوظيفة والحالة والنطاق. لا يستطيع أي مستخدم تعديل وظيفته أو صلاحياته بنفسه. رؤية الدرجات حق منفصل يمنحه مسؤول لشخص آخر، وكل منح أو إلغاء يُسجَّل في سجل التدقيق.</p></div>
   ${isAdmin?`<div class="card"><h2>إنشاء حساب جديد</h2>
     <p class="muted">يُنشأ الحساب بكلمة مرور مؤقتة تعطيها للمستخدم. لا يُرسل أي بريد.</p>
     <div class="grid">
@@ -729,6 +730,11 @@ async function viewUsers(){
   </div>`:''}
   <div id="editBox"></div>`;
   p.querySelectorAll('button[data-uid]').forEach(b=>b.onclick=()=>openEdit(b.dataset.uid,b.dataset.name));
+  p.querySelectorAll('button.gacc').forEach(b=>b.onclick=async()=>{
+    const {error}=await sb.rpc('fn_set_grade_access',{p_user:b.dataset.id,p_allow:b.dataset.allow==='1'});
+    if(error) return msg(error.message,'err');
+    msg('تم تحديث حق رؤية الدرجات'); viewUsers();
+  });
   const c=$('#nCreate');
   if(c) c.onclick=async()=>{
     const email=$('#nEmail').value.trim(), pass=$('#nPass').value, name=$('#nName').value.trim();
