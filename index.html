@@ -535,7 +535,8 @@ async function showEligibility(cycleId){
   <table><thead><tr><th>الدار</th><th>الطلاب</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th><th>السبب</th><th>إجراء</th></tr></thead><tbody>
   ${(rows||[]).map(x=>`<tr data-home="${x.home_id}"><td>${esc(x.home_name)}</td><td>${x.students}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td><td class="muted">${esc(x.reason||'—')}</td>
     <td style="white-space:nowrap"><input type="date" class="cyDate" style="width:130px"><button class="ghost cySet" data-home="${x.home_id}">تحديد موعد</button>
-    <input placeholder="سبب التأجيل" class="cyWhy" style="width:110px"><button class="ghost cyPost" data-home="${x.home_id}">تأجيل</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا بيانات</td></tr>'}
+    <input placeholder="سبب التأجيل" class="cyWhy" style="width:110px"><button class="ghost cyPost" data-home="${x.home_id}">تأجيل</button>
+    ${perms.has('approve')?`<button class="ghost cyApp" data-home="${x.home_id}">اعتماد النتائج</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا بيانات</td></tr>'}
   </tbody></table></div>
   <div class="card"><h2>الاستثناءات</h2><div id="excBox"></div></div>`;
 
@@ -545,6 +546,13 @@ async function showEligibility(cycleId){
     const {error}=await sb.rpc('fn_schedule_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_date:d});
     if(error) return msg(error.message,'err');
     msg('تم تحديد الموعد'); showEligibility(cycleId);
+  });
+  box.querySelectorAll('.cyApp').forEach(b=>b.onclick=async()=>{
+    const {data:rec}=await sb.rpc('fn_home_record',{p_cycle:cycleId,p_home:b.dataset.home});
+    if(!rec) return msg('لا يوجد سجل اختبار لهذه الدار','err');
+    const {error}=await sb.rpc('fn_approve_exam_record',{p_record:rec});
+    if(error) return msg(error.message,'err');
+    msg('تم اعتماد نتائج الاختبار'); showEligibility(cycleId);
   });
   box.querySelectorAll('.cyPost').forEach(b=>b.onclick=async()=>{
     const tr=b.closest('tr'); const w=tr.querySelector('.cyWhy').value.trim();
