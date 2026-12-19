@@ -212,10 +212,12 @@ async function viewStructure(){
 
 async function viewUsers(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
-  const [{data:profs,error},{data:roles},{data:scopesAll}] = await Promise.all([
+  const [{data:profs,error},{data:roles},{data:scopesAll},{data:govs},{data:regs}] = await Promise.all([
     sb.from('profiles').select('*').order('created_at',{ascending:false}),
     sb.from('roles').select('*').order('id'),
-    sb.from('user_scopes').select('*')
+    sb.from('user_scopes').select('*'),
+    sb.from('governorates').select('*').order('name'),
+    sb.from('regions').select('*').order('name')
   ]);
   if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
   const isAdmin = profile.role_id==='admin';
@@ -233,8 +235,36 @@ async function viewUsers(){
      </tr>`;}).join('')}
   </tbody></table>
   <p class="muted">تعديل الحساب: الوظيفة والحالة والنطاق. لا يستطيع أي مستخدم تعديل وظيفته أو صلاحياته بنفسه.</p></div>
+  ${isAdmin?`<div class="card"><h2>إنشاء حساب جديد</h2>
+    <p class="muted">يُنشأ الحساب بكلمة مرور مؤقتة تعطيها للمستخدم. لا يُرسل أي بريد.</p>
+    <div class="grid">
+      <div><label>الاسم</label><input id="nName" placeholder="الاسم الكامل"></div>
+      <div><label>البريد</label><input id="nEmail" placeholder="name@example.com"></div>
+      <div><label>كلمة المرور المؤقتة</label><input id="nPass" placeholder="8 أحرف على الأقل"></div>
+      <div><label>الوظيفة</label><select id="nRole">${(roles||[]).filter(r=>r.id!=='pending').map(r=>`<option value="${r.id}">${ROLE_AR[r.id]||r.id}</option>`).join('')}</select></div>
+      <div><label>الحالة</label><select id="nStatus"><option value="active">نشط</option><option value="pending">قيد الاعتماد</option></select></div>
+      <div><label>مستوى النطاق</label><select id="nLevel"><option value="org">المؤسسة</option><option value="governorate">محافظة</option><option value="region">منطقة</option></select></div>
+      <div><label>المحافظة</label><select id="nGov"><option value="">—</option>${(govs||[]).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></div>
+      <div><label>المنطقة</label><select id="nReg"><option value="">—</option>${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+    </div>
+    <button class="primary" id="nCreate">إنشاء الحساب</button>
+  </div>`:''}
   <div id="editBox"></div>`;
   p.querySelectorAll('button[data-uid]').forEach(b=>b.onclick=()=>openEdit(b.dataset.uid,b.dataset.name));
+  const c=$('#nCreate');
+  if(c) c.onclick=async()=>{
+    const email=$('#nEmail').value.trim(), pass=$('#nPass').value, name=$('#nName').value.trim();
+    if(!email||pass.length<8) return msg('البريد مطلوب وكلمة المرور 8 أحرف على الأقل','err');
+    c.disabled=true;
+    const {data,error} = await sb.rpc('admin_create_user',{
+      p_email:email, p_password:pass, p_full_name:name||email,
+      p_role:$('#nRole').value, p_status:$('#nStatus').value,
+      p_level:$('#nLevel').value, p_gov:$('#nGov').value||null, p_reg:$('#nReg').value||null
+    });
+    c.disabled=false;
+    if(error) return msg('فشل الإنشاء: '+error.message,'err');
+    msg('تم إنشاء الحساب'); viewUsers();
+  };
 }
 
 async function openEdit(uid,name){
