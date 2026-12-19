@@ -209,6 +209,7 @@ function renderShell(){
   if(perms.has('view')) tabs.push(['examiners','المختبرون']);
   if(perms.has('review')||perms.has('edit')||perms.has('settings')) tabs.push(['committees','اللجان والجدول']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['expenses','المصروفات']);
+  if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['indicators','المؤشرات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -231,6 +232,7 @@ function route(tab){
   if(tab==='examiners') return viewExaminers();
   if(tab==='committees') return viewCommittees();
   if(tab==='expenses') return viewExpenses();
+  if(tab==='indicators') return viewIndicators();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1315,6 +1317,43 @@ function promptSafe(label){
     wrap.querySelector('#psOk').onclick=()=>{const v=wrap.querySelector('#psInput').value;wrap.remove();res(v);};
     wrap.querySelector('#psInput').focus();
   });
+}
+
+
+async function viewIndicators(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const from=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const today=new Date().toISOString().slice(0,10);
+  p.innerHTML=`<div class="card"><h2>مؤشرات للمراجعة</h2>
+    <p class="muted">هذه أرقام للمراجعة فقط: لا ترتيب ولا درجة ولا حكم نهائي على أي شخص. تُقرأ مع السياق وبقية البيانات.</p>
+    <div class="grid">
+      <div><label>من تاريخ</label>${dateFieldHTML('indFrom',from)}</div>
+      <div><label>إلى تاريخ</label>${dateFieldHTML('indTo',today)}</div>
+      <div style="align-self:end"><button class="primary" id="indLoad">عرض</button></div>
+    </div></div>
+    <div class="card"><h2>المختبرون — أرقام الفترة</h2><div id="indEx"></div></div>
+    <div class="card"><h2>المناطق — أرقام تراكمية</h2><div id="indReg"></div></div>`;
+  attachDateFields(p);
+  $('#indLoad').onclick=()=>loadIndicators();
+  await loadIndicators();
+}
+
+async function loadIndicators(){
+  const f=parseArDate($('[data-df="indFrom"] input').value), t=parseArDate($('[data-df="indTo"] input').value);
+  const [{data:ex,error:e1},{data:rg,error:e2}]=await Promise.all([
+    sb.rpc('fn_indicators_examiner',{p_from:f,p_to:t}),
+    sb.rpc('fn_indicators_region')
+  ]);
+  const exBox=$('#indEx'), rgBox=$('#indReg');
+  if(e1){ exBox.innerHTML='<p class="muted">'+esc(e1.message)+'</p>'; }
+  else exBox.innerHTML=`<table><thead><tr><th>المختبر</th><th>المنطقة</th><th>التحركات</th><th>الطلاب</th><th>أيام العمل</th><th>ساعات العمل</th><th>تحركات بلا موقع</th><th>قيمة الانتقالات</th></tr></thead><tbody>
+    ${(ex||[]).map(x=>`<tr><td>${esc(x.examiner)}</td><td>${esc(x.region)}</td><td>${x.movements}</td><td>${x.students}</td><td>${x.work_days}</td><td>${x.hours}</td><td>${x.geo_missing}</td><td>${x.transfers}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>
+    <p class="muted">«تحركات بلا موقع» يعني أن الجهاز لم يمنح موقعًا، لا أن المختبر لم يصل. يُقرأ مع التكليف والملاحظات.</p>`;
+  if(e2){ rgBox.innerHTML='<p class="muted">'+esc(e2.message)+'</p>'; }
+  else rgBox.innerHTML=`<table><thead><tr><th>المنطقة</th><th>الدور</th><th>الطلاب</th><th>ملفات مقبولة</th><th>ملفات مرفوضة</th><th>اختبارات معتمدة</th><th>تحركات</th><th>مصروفات معتمدة</th></tr></thead><tbody>
+    ${(rg||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${x.dars}</td><td>${x.students}</td><td>${x.accepted_files}</td><td>${x.rejected_files}</td><td>${x.exams_done}</td><td>${x.movements}</td><td>${x.expenses}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>`;
 }
 
 async function viewUsers(){
