@@ -59,6 +59,7 @@ code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
   #sheet .grid td.name{text-align:right;padding-right:4px}
   #sheet .foot{margin-top:6px;display:flex;justify-content:space-between;font-size:8.5pt}
   #sheet .foot div{border-top:1px dotted #000;padding-top:3px;width:45%}
+  #sheet .pgnum{text-align:center;font-size:7.5pt;margin-top:4px;color:#333}
 }
 </style>
 </head>
@@ -564,13 +565,14 @@ async function printSheet(homeId){
     return `<div class="page">
       <div class="hdr"><h1>مؤسسة ريحانة — كشف اختبار</h1>
       <table>
-        <tr><td>اسم صاحب الدار: <b>${esc(h.owner_name)}</b></td><td>الرقم القومي: <b>${esc((h.owner_national_id_hash||'').slice(0,6)||'—')}</b></td><td>الهاتف: <b>${esc(h.owner_phone||'—')}</b></td></tr>
+        <tr><td>اسم صاحب الدار: <b>${esc(h.owner_name)}</b></td><td>الهاتف: <b>${esc(h.owner_phone||'—')}</b></td><td>عدد الطلاب في الكشف: <b>${pg.students.length}</b></td></tr>
         <tr><td>المحافظة: <b>${esc(nm(govs,h.governorate_id))}</b></td><td>المركز: <b>${esc(nm(ctrs,h.center_id))}</b></td><td>القرية: <b>${esc(nm(vils,h.village_id))}</b></td></tr>
         <tr><td>اسم الدار: <b>${esc(h.name)}</b></td><td>تاريخ الاختبار: <b>${today}</b></td><td>المستوى: <b>${LEVEL_AR[pg.level]||pg.level}</b></td></tr>
       </table></div>
       <table class="grid"><thead><tr><th style="width:5%">م</th><th style="width:30%">الاسم الرباعي</th><th style="width:7%">المستوى</th>${head}<th style="width:7%">التجويد</th><th style="width:8%">المجموع</th><th style="width:9%">ملاحظات</th></tr></thead>
       <tbody>${rows}</tbody></table>
       <div class="foot"><div>توقيع المختبر: ..............................</div><div>تاريخ التحرير: ..............................</div></div>
+      <div class="pgnum">صفحة ${pages.indexOf(pg)+1} من ${pages.length}</div>
     </div>`;
   }).join('');
 
