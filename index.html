@@ -61,13 +61,44 @@ code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
   #sheet .foot div{border-top:1px dotted #000;padding-top:3px;width:45%}
   #sheet .pgnum{text-align:center;font-size:7.5pt;margin-top:4px;color:#333}
 }
+
+.datefield{position:relative;display:inline-block;min-width:150px}
+.datefield input{width:100%;text-align:center;font-family:inherit}
+.dp{position:absolute;z-index:50;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px;top:110%;right:0;width:238px;display:none}
+.dp.open{display:block}
+.dp .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13px;font-weight:700;color:var(--navy)}
+.dp .hd button{background:#eef2f7;border:0;border-radius:6px;width:26px;height:26px;cursor:pointer;font-family:inherit}
+.dp table{width:100%;border-collapse:collapse;font-size:12px}
+.dp td{text-align:center;padding:3px 0}
+.dp td span{display:inline-block;width:26px;height:26px;line-height:26px;border-radius:50%;cursor:pointer}
+.dp td span:hover{background:#e8eef7}
+.dp td span.sel{background:var(--navy);color:#fff}
+.dp .wk{color:#8496ad;font-size:11px}
+.menu{position:relative;display:inline-block}
+.menu .panel{position:absolute;z-index:60;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;right:0;top:110%;display:none;min-width:190px}
+.menu.open .panel{display:block}
+.menu .panel button{display:block;width:100%;text-align:right;background:none;border:0;padding:8px 10px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:13px}
+.menu .panel button:hover{background:#eef2f7}
+@media (max-width:640px){
+  header{padding:10px 12px;gap:8px}
+  header .brand{font-size:16px}
+  header .sub{font-size:11px;width:100%}
+  .wrap{padding:12px}
+  .card{padding:12px;border-radius:10px}
+  .grid{grid-template-columns:1fr!important}
+  table{display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch}
+  h2{font-size:15px}
+  .tabs{gap:6px}
+  .tabs button{font-size:12px;padding:6px 10px}
+  .menu .panel{right:auto;left:0}
+}
 </style>
 </head>
 <body>
 <header>
   <div>
     <div class="brand">مؤسسة ريحانة</div>
-    <div class="sub">المنظومة الإدارية — المرحلة الأولى</div>
+    <div class="sub">إدارة الدور والطلاب والاختبارات والمتابعة الميدانية</div>
   </div>
   <div class="spacer"></div>
   <div id="who" class="sub"></div>
@@ -164,6 +195,7 @@ function renderShell(){
   if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
   if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
   if(profile.can_view_results && perms.has('view')) tabs.push(['grades','الدرجات']);
+  if(perms.has('settings')) tabs.push(['templates','نماذج الأسئلة']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -181,6 +213,7 @@ function route(tab){
   if(tab==='homes') return viewHomes();
   if(tab==='cycles') return viewCycles();
   if(tab==='grades') return viewGrades();
+  if(tab==='templates') return viewTemplates();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -482,6 +515,49 @@ async function loadVersions(homeId){
 }
 
 
+
+const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const AR_WD=['ح','ن','ث','ر','خ','ج','س'];
+const toLatin=s=>String(s||'').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+function parseArDate(v){
+  const t=toLatin(v).trim().replace(/[.\/]/g,'-');
+  let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+  m=t.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/); if(m) return `${m[3]}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
+  return null;
+}
+function dateFieldHTML(id,value){
+  return `<span class="datefield" data-df="${id}"><input type="text" inputmode="numeric" placeholder="٢٠٢٦-١٢-٢٠" value="${value||''}" autocomplete="off"></span>`;
+}
+function attachDateFields(root){
+  root.querySelectorAll('.datefield').forEach(df=>{
+    if(df.dataset.ready) return; df.dataset.ready='1';
+    const inp=df.querySelector('input');
+    const pop=document.createElement('div'); pop.className='dp'; df.appendChild(pop);
+    let cur=parseArDate(inp.value)||new Date().toISOString().slice(0,10);
+    let view=new Date(cur+'T00:00:00');
+    const render=()=>{
+      const y=view.getFullYear(), m=view.getMonth();
+      const first=new Date(y,m,1), start=(first.getDay()+1)%7; // week starts Saturday
+      const days=new Date(y,m+1,0).getDate();
+      let cells='';
+      for(let i=0;i<start;i++) cells+='<td></td>';
+      for(let d=1;d<=days;d++){
+        const iso=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        cells+=`<td><span data-d="${iso}" class="${iso===parseArDate(inp.value)?'sel':''}">${d}</span></td>`;
+        if((start+d)%7===0) cells+='</tr><tr>';
+      }
+      pop.innerHTML=`<div class="hd"><button data-nav="-1">‹</button><span>${AR_MONTHS[m]} ${y}</span><button data-nav="1">›</button></div>
+        <table><thead><tr>${AR_WD.map(w=>`<th class="wk">${w}</th>`).join('')}</tr></thead><tbody><tr>${cells}</tr></tbody></table>`;
+      pop.querySelectorAll('[data-nav]').forEach(b=>b.onclick=e=>{e.stopPropagation(); view=new Date(y, m+parseInt(b.dataset.nav,10), 1); render();});
+      pop.querySelectorAll('span[data-d]').forEach(s=>s.onclick=e=>{e.stopPropagation(); inp.value=s.dataset.d; pop.classList.remove('open'); inp.dispatchEvent(new Event('change',{bubbles:true}));});
+    };
+    inp.onfocus=()=>{ cur=parseArDate(inp.value)||cur; view=new Date(cur+'T00:00:00'); render(); pop.classList.add('open'); };
+    inp.onblur=()=>{ const iso=parseArDate(inp.value); if(iso) inp.value=iso; setTimeout(()=>pop.classList.remove('open'),150); };
+    df.addEventListener('click',e=>e.stopPropagation());
+    document.addEventListener('click',()=>pop.classList.remove('open'));
+  });
+}
+
 async function viewDash(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
   const {data,error}=await sb.rpc('fn_dashboard');
@@ -509,16 +585,17 @@ async function viewCycles(){
   ${perms.has('settings')?`<div class="card"><h2>إنشاء دورة</h2>
     <div class="grid">
       <div><label>اسم الدورة</label><input id="cyName" placeholder="دورة يناير ٢٠٢٧"></div>
-      <div><label>تاريخ البداية</label><input id="cyDate" type="date"></div>
+      <div><label>تاريخ البداية</label>${dateFieldHTML('cyDate','')}</div>
       <div><label>المدة بالأشهر</label><input id="cyMonths" type="number" value="6"></div>
     </div>
     <button class="primary" id="cyAdd">إنشاء</button></div>`:''}
   <div id="eligBox"></div>`;
+  attachDateFields(p);
   p.querySelectorAll('button[data-cycle]').forEach(b=>b.onclick=()=>showEligibility(b.dataset.cycle));
   const a=$('#cyAdd');
   if(a) a.onclick=async()=>{
-    const name=$('#cyName').value.trim(), d=$('#cyDate').value;
-    if(!name||!d) return msg('الاسم والتاريخ مطلوبان','err');
+    const name=$('#cyName').value.trim(), d=parseArDate($('[data-df="cyDate"] input').value);
+    if(!name||!d) return msg('الاسم مطلوب والتاريخ بصيغة ٢٠٢٦-١٢-٢٠','err');
     const {error}=await sb.rpc('fn_create_cycle',{p_name:name, p_start:d, p_months:parseInt($('#cyMonths').value||'6',10)});
     if(error) return msg('فشل الإنشاء: '+error.message,'err');
     msg('تم إنشاء الدورة'); viewCycles();
@@ -531,21 +608,58 @@ async function showEligibility(cycleId){
   if(error){ box.innerHTML='<div class="card">تعذر الاحتساب: '+esc(error.message)+'</div>'; return; }
   const {data:rows}=await sb.rpc('fn_eligibility_list',{p_cycle:cycleId});
   const ST={not_tested:'لم تختبر',eligible:'مؤهلة',not_due:'لم يحن الموعد',scheduling:'قيد تحديد موعد',scheduled:'تم تحديده',tested:'تم الاختبار',approved:'تم اعتماد الاختبار',postponed:'مؤجلة',late:'متأخرة'};
+  const canEdit=perms.has('edit')||perms.has('settings');
   box.innerHTML=`<div class="card"><h2>الأهلية (${r.homes} دار)</h2>
   <table><thead><tr><th>الدار</th><th>الطلاب</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th><th>السبب</th><th>إجراء</th></tr></thead><tbody>
   ${(rows||[]).map(x=>`<tr data-home="${x.home_id}"><td>${esc(x.home_name)}</td><td>${x.students}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td><td class="muted">${esc(x.reason||'—')}</td>
-    <td style="white-space:nowrap"><input type="date" class="cyDate" style="width:130px"><button class="ghost cySet" data-home="${x.home_id}">تحديد موعد</button>
-    <input placeholder="سبب التأجيل" class="cyWhy" style="width:110px"><button class="ghost cyPost" data-home="${x.home_id}">تأجيل</button>
-    ${perms.has('approve')?`<button class="ghost cyApp" data-home="${x.home_id}">اعتماد النتائج</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا بيانات</td></tr>'}
+    <td style="white-space:nowrap">
+      <div style="display:flex;gap:6px;align-items:center;justify-content:flex-end">
+      ${canEdit?`${dateFieldHTML('d'+x.home_id,'')}<button class="primary cySet" data-home="${x.home_id}" style="padding:6px 10px">تحديد موعد</button>`:''}
+      <span class="menu" data-menu="m${x.home_id}"><button class="ghost" style="padding:6px 10px">⋮</button>
+        <span class="panel">
+          ${canEdit?`<button class="cySched" data-home="${x.home_id}">بدء التنسيق</button>`:''}
+          ${canEdit?`<button class="cyPostBtn" data-home="${x.home_id}">تأجيل بسبب…</button>`:''}
+          ${perms.has('approve')?`<button class="cyApp" data-home="${x.home_id}">اعتماد النتائج</button>`:''}
+          <button class="cyExc" data-home="${x.home_id}">طلب استثناء…</button>
+        </span></span>
+      </div>
+    </td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا بيانات</td></tr>'}
   </tbody></table></div>
+  <div class="card" id="revCard"></div>
   <div class="card"><h2>الاستثناءات</h2><div id="excBox"></div></div>`;
+  attachDateFields(box);
+
+  box.querySelectorAll('.menu > button').forEach(b=>b.onclick=e=>{
+    e.stopPropagation();
+    const m=b.parentElement; const open=m.classList.contains('open');
+    box.querySelectorAll('.menu').forEach(x=>x.classList.remove('open'));
+    if(!open) m.classList.add('open');
+  });
+  document.addEventListener('click',()=>box.querySelectorAll('.menu').forEach(x=>x.classList.remove('open')));
+
+  const inline=(tr,label,ph,onSave)=>{
+    let f=tr.querySelector('.inlineForm');
+    if(f){f.remove();}
+    f=document.createElement('tr'); f.className='inlineForm';
+    f.innerHTML=`<td colspan="7" style="background:#f6f9fc"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+      <span class="muted">${label}</span><input class="iv" placeholder="${ph}" style="min-width:220px"><button class="primary">حفظ</button><button class="ghost">إلغاء</button></div></td>`;
+    tr.after(f);
+    const inp=f.querySelector('.iv'); inp.focus();
+    f.querySelector('.ghost').onclick=()=>f.remove();
+    f.querySelector('.primary').onclick=()=>onSave(inp.value.trim(), f);
+  };
 
   box.querySelectorAll('.cySet').forEach(b=>b.onclick=async()=>{
-    const tr=b.closest('tr'); const d=tr.querySelector('.cyDate').value;
-    if(!d) return msg('اختر تاريخ الاختبار','err');
+    const tr=b.closest('tr'); const d=parseArDate(tr.querySelector('.datefield input').value);
+    if(!d) return msg('اكتب التاريخ بصيغة ٢٠٢٦-١٢-٢٠','err');
     const {error}=await sb.rpc('fn_schedule_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_date:d});
     if(error) return msg(error.message,'err');
     msg('تم تحديد الموعد'); showEligibility(cycleId);
+  });
+  box.querySelectorAll('.cySched').forEach(b=>b.onclick=async()=>{
+    const {error}=await sb.rpc('fn_mark_scheduling',{p_cycle:cycleId,p_home:b.dataset.home});
+    if(error) return msg(error.message,'err');
+    msg('الحالة الآن: قيد تحديد موعد'); showEligibility(cycleId);
   });
   box.querySelectorAll('.cyApp').forEach(b=>b.onclick=async()=>{
     const {data:rec}=await sb.rpc('fn_home_record',{p_cycle:cycleId,p_home:b.dataset.home});
@@ -554,16 +668,50 @@ async function showEligibility(cycleId){
     if(error) return msg(error.message,'err');
     msg('تم اعتماد نتائج الاختبار'); showEligibility(cycleId);
   });
-  box.querySelectorAll('.cyPost').forEach(b=>b.onclick=async()=>{
-    const tr=b.closest('tr'); const w=tr.querySelector('.cyWhy').value.trim();
-    if(!w) return msg('سبب التأجيل مطلوب','err');
-    const {error}=await sb.rpc('fn_postpone_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_reason:w});
-    if(error) return msg(error.message,'err');
-    msg('تم التأجيل بسبب موثق'); showEligibility(cycleId);
+  box.querySelectorAll('.cyPostBtn').forEach(b=>b.onclick=()=>{
+    const tr=b.closest('tr');
+    inline(tr,'سبب التأجيل (مطلوب)','سبب التأجيل المكتوب',async(v,f)=>{
+      if(!v) return msg('سبب التأجيل مطلوب','err');
+      const {error}=await sb.rpc('fn_postpone_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_reason:v});
+      if(error) return msg(error.message,'err');
+      msg('تم التأجيل بسبب موثق'); showEligibility(cycleId);
+    });
+  });
+  box.querySelectorAll('.cyExc').forEach(b=>b.onclick=()=>{
+    const tr=b.closest('tr');
+    inline(tr,'سبب الاستثناء (مطلوب) — يُسجَّل للنوع: إعادة اختبار في الدورة','السبب المكتوب',async(v,f)=>{
+      if(!v) return msg('السبب مطلوب','err');
+      const {error}=await sb.rpc('fn_request_exception',{p_cycle:cycleId,p_home:b.dataset.home,p_kind:'repeat',p_reason:v});
+      if(error) return msg(error.message,'err');
+      msg('تم تسجيل الطلب'); showEligibility(cycleId);
+    });
   });
   await loadExceptions(cycleId);
+  await loadRevisions(cycleId, rows||[]);
 }
 
+async function loadRevisions(cycleId, rows){
+  const card=$('#revCard'); if(!card) return;
+  const pend=[];
+  for(const x of rows){
+    const {data:rec}=await sb.rpc('fn_home_record',{p_cycle:cycleId,p_home:x.home_id});
+    if(!rec) continue;
+    const {data:rv}=await sb.rpc('fn_revisions_pending',{p_record:rec});
+    (rv||[]).forEach(r=>pend.push({...r, home:x.home_name}));
+  }
+  if(!pend.length){ card.innerHTML='<h2>تعديلات الدرجات المعلقة</h2><p class="muted">لا تعديلات بانتظار موافقة ثانية.</p>'; return; }
+  card.innerHTML=`<h2>تعديلات الدرجات المعلقة</h2>
+    <p class="muted">اعتماد نتائج الدار موقوف حتى يعتمدها شخص آخر غير من عدّل الدرجة.</p>
+    <table><thead><tr><th>الدار</th><th>الطالب</th><th>قبل</th><th>بعد</th><th>السبب</th><th>إجراء</th></tr></thead><tbody>
+    ${pend.map(r=>`<tr><td>${esc(r.home)}</td><td>${esc(r.student_name)}</td><td>${r.old_total}</td><td>${r.new_total}</td><td class="muted">${esc(r.reason)}</td>
+      <td>${perms.has('approve')?`<button class="ghost revDec" data-id="${r.id}" data-ok="1">اعتماد</button><button class="ghost revDec" data-id="${r.id}" data-ok="0">رفض</button>`:'بانتظار معتمد'}</td></tr>`).join('')}
+    </tbody></table>`;
+  card.querySelectorAll('.revDec').forEach(b=>b.onclick=async()=>{
+    const {error}=await sb.rpc('fn_approve_revision',{p_revision:b.dataset.id,p_approve:b.dataset.ok==='1'});
+    if(error) return msg(error.message,'err');
+    msg('تم تسجيل القرار'); showEligibility(cycleId);
+  });
+}
 
 const QCOUNT={3:6,5:7,10:9,15:9,20:11,30:12};
 const LEVEL_AR={3:'3 أجزاء',5:'5 أجزاء',10:'10 أجزاء',15:'15 جزءًا',20:'20 جزءًا',30:'30 جزءًا'};
@@ -572,6 +720,12 @@ async function printSheet(homeId){
   const {data:h}=await sb.from('homes').select('*').eq('id',homeId).single();
   const {data:st}=await sb.from('students').select('*').eq('home_id',homeId).neq('status','rejected').order('level').order('full_name');
   if(!h||!st||!st.length) return msg('لا طلاب لطباعة كشف','err');
+  let pinned={};
+  const {data:lastRec}=await sb.from('exam_records').select('id').eq('home_id',homeId).order('created_at',{ascending:false}).limit(1);
+  if(lastRec && lastRec[0]){
+    const {data:pt}=await sb.rpc('fn_sheet_templates',{p_record:lastRec[0].id});
+    (pt||[]).forEach(t=>{ pinned[t.level]=Array.isArray(t.questions)?t.questions.length:null; });
+  }
   const {data:govs}=await sb.from('governorates').select('id,name');
   const {data:ctrs}=await sb.from('centers').select('id,name');
   const {data:vils}=await sb.from('villages').select('id,name');
@@ -588,7 +742,7 @@ async function printSheet(homeId){
 
   const today=new Date().toISOString().slice(0,10);
   const html=pages.map(pg=>{
-    const q=QCOUNT[pg.level]||9;
+    const q=pinned[pg.level]||QCOUNT[pg.level]||9;
     const head=Array.from({length:q},(_,i)=>`<th>س${i+1}</th>`).join('');
     const rows=pg.students.map((s,i)=>`<tr><td>${i+1}</td><td class="name">${esc(s.full_name)}</td><td>${s.level}</td>${'<td></td>'.repeat(q)}<td></td><td></td><td></td></tr>`).join('');
     return `<div class="page">
@@ -702,6 +856,35 @@ async function loadGradeSheet(cycleId,homeId){
     const {error}=await sb.rpc('fn_approve_exam_record',{p_record:recId});
     if(error) return msg(error.message,'err');
     msg('تم اعتماد نتائج الاختبار'); loadGradeSheet(cycleId,homeId);
+  };
+}
+
+async function viewTemplates(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data:list,error}=await sb.rpc('fn_templates_list');
+  const {data:lv}=await sb.from('levels').select('*').order('level');
+  const rows=(list||[]).map(t=>`<tr><td>${LEVEL_AR[t.level]||t.level}</td><td>${esc(t.name)}</td><td>${t.questions}</td><td>${t.total_max}</td><td>${new Date(t.created_at).toISOString().slice(0,10)}</td></tr>`).join('');
+  p.innerHTML=`<div class="card"><h2>نماذج الأسئلة</h2>
+    <p class="muted">كل حفظ ينشئ نسخة جديدة ولا يعدّل النسخ القديمة. الكشف يُثبَّت على النسخة السارية وقت تحديد الموعد، فلا يتغير كشف قديم عند تعديل النموذج.</p>
+    <table><thead><tr><th>المستوى</th><th>النموذج</th><th>عدد الأسئلة</th><th>الدرجة العظمى</th><th>تاريخ النسخة</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="5" class="muted">لا نماذج</td></tr>'}</tbody></table></div>
+    <div class="card"><h2>إصدار نسخة جديدة</h2>
+      <div class="grid">
+        <div><label>المستوى</label><select id="tLevel">${(lv||[]).map(l=>`<option value="${l.level}">${LEVEL_AR[l.level]||l.level}</option>`).join('')}</select></div>
+        <div><label>اسم النموذج</label><input id="tName" value="النموذج المعتمد"></div>
+        <div><label>عدد الأسئلة</label><input id="tQ" type="number" value="9" min="1" max="30"></div>
+        <div><label>درجة كل سؤال</label><input id="tMax" type="number" value="10" min="1" max="100"></div>
+        <div><label>درجة التجويد</label><input id="tTw" type="number" value="10" min="0" max="100"></div>
+      </div>
+      <button class="primary" id="tSave">حفظ نسخة</button></div>`;
+  const btn=$('#tSave');
+  if(btn) btn.onclick=async()=>{
+    const q=parseInt($('#tQ').value||'0',10), mx=parseFloat($('#tMax').value||'0');
+    if(!q||!mx) return msg('عدد الأسئلة ودرجة كل سؤال مطلوبان','err');
+    const questions=Array.from({length:q},(_,i)=>({no:i+1,max:mx}));
+    const {error}=await sb.rpc('fn_save_template',{p_level:parseInt($('#tLevel').value,10),p_name:$('#tName').value.trim()||'النموذج المعتمد',p_questions:questions,p_tajweed_max:parseFloat($('#tTw').value||'0')});
+    if(error) return msg('فشل الحفظ: '+error.message,'err');
+    msg('تم إنشاء نسخة جديدة من النموذج'); viewTemplates();
   };
 }
 async function viewUsers(){
