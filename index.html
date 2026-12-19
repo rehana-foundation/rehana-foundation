@@ -41,6 +41,25 @@ tr:hover td{background:#fafcff}
 .hidden{display:none!important}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
 code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
+#sheet{display:none}
+@media print{
+  body>*:not(#sheet){display:none!important}
+  #sheet{display:block!important}
+  @page{size:A4 portrait;margin:10mm}
+  #sheet .page{page-break-after:always}
+  #sheet .page:last-child{page-break-after:auto}
+  #sheet{font-family:'Noto Sans Arabic',sans-serif;direction:rtl;color:#000;font-size:9pt}
+  #sheet .hdr{border:1.2px solid #000;padding:6px 8px;margin-bottom:4px}
+  #sheet .hdr h1{font-size:12pt;margin:0 0 4px;text-align:center}
+  #sheet .hdr table{width:100%;border-collapse:collapse;font-size:8.5pt}
+  #sheet .hdr td{padding:2px 4px;white-space:nowrap}
+  #sheet .grid{width:100%;border-collapse:collapse;font-size:8pt}
+  #sheet .grid th,#sheet .grid td{border:0.8px solid #000;padding:3px 2px;text-align:center}
+  #sheet .grid th{background:#e8edf4;font-weight:700}
+  #sheet .grid td.name{text-align:right;padding-right:4px}
+  #sheet .foot{margin-top:6px;display:flex;justify-content:space-between;font-size:8.5pt}
+  #sheet .foot div{border-top:1px dotted #000;padding-top:3px;width:45%}
+}
 </style>
 </head>
 <body>
@@ -139,9 +158,10 @@ function renderShell(){
     $('#tabs').innerHTML=''; $('#panel').innerHTML='<div class="card"><h2>حسابك قيد الاعتماد</h2><p>تم إنشاء الحساب. يحتاج المسؤول إلى تحديد وظيفتك ونطاقك قبل أن تظهر لك البيانات.</p></div>';
     return;
   }
-  const tabs=[['structure','البنية الإدارية']];
+  const tabs=[['dash','لوحة المتابعة'],['structure','البنية الإدارية']];
   if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
   if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
+  if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -155,7 +175,9 @@ function renderShell(){
 
 function route(tab){
   if(tab==='structure') return viewStructure();
+  if(tab==='dash') return viewDash();
   if(tab==='homes') return viewHomes();
+  if(tab==='cycles') return viewCycles();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -277,6 +299,7 @@ async function viewHome(id){
       <input type="file" id="xls" accept=".xlsx,.xls,.csv">
       <button class="primary" id="doImport">فحص واستيراد</button>
       <button class="ghost" id="tpl">تحميل النموذج المعتمد</button>
+      <button class="ghost" id="printSheet">طباعة كشف الاختبار (A4)</button>
     </div>`:''}
   </div>
   <div class="card"><h2>الطلاب</h2>
@@ -291,7 +314,9 @@ async function viewHome(id){
   <div id="importResult"></div>`;
   $('#back').onclick=()=>viewHomes();
   sb.from('submissions').select('status,students_count,submitted_at').eq('home_id',id).order('created_at',{ascending:false}).limit(1)
-    .then(({data})=>{ const s=(data||[])[0]; if(s) $('#subStatus').textContent='حالة الملف: '+(SUB_AR[s.status]||s.status); });
+    .then(({data})=>{ const s=(data||[])[0]; if(s){ let t='حالة الملف: '+(SUB_AR[s.status]||s.status);
+      if(s.status==='rejected' && s.rejection_reasons && s.rejection_reasons.length) t+=' — السبب: '+s.rejection_reasons.join('، ');
+      $('#subStatus').textContent=t; } });
   const sbmt=$('#submitFile');
   if(sbmt) sbmt.onclick=async()=>{
     sbmt.disabled=true;
@@ -301,6 +326,7 @@ async function viewHome(id){
     msg('تم إرسال الملف للمراجعة ('+data.students+' طالبًا)'); viewHome(id);
   };
   const tpl=$('#tpl'); if(tpl) tpl.onclick=downloadTemplate;
+  const ps=$('#printSheet'); if(ps) ps.onclick=()=>printSheet(id);
   const imp=$('#doImport'); if(imp) imp.onclick=()=>doImport(id);
   p.querySelectorAll('button[data-edit]').forEach(b=>b.onclick=()=>editStudent(b.dataset.edit));
   p.querySelectorAll('button[data-del]').forEach(b=>b.onclick=()=>delStudent(b.dataset.del,id));
@@ -452,6 +478,107 @@ async function loadVersions(homeId){
   </tbody></table>`;
 }
 
+
+async function viewDash(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data,error}=await sb.rpc('fn_dashboard');
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  const card=(label,val,cls)=>`<div class="card" style="text-align:center"><div class="muted">${label}</div><div style="font-size:26px;font-weight:700;color:var(--navy)">${val}</div></div>`;
+  p.innerHTML=`<div class="grid">
+    ${card('أصحاب الدور في نطاقك', data.homes)}
+    ${card('الطلاب', data.students)}
+    ${card('ملفات قيد المراجعة', data.submitted)}
+    ${card('ملفات مقبولة', data.accepted)}
+    ${card('ملفات مرفوضة', data.rejected)}
+    ${card('طلاب مطابقون لقاعدة سابقة', data.matched_students)}
+  </div>`;
+}
+
+async function viewCycles(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data:cycles}=await sb.from('exam_cycles').select('*').order('starts_on',{ascending:false});
+  const list=cycles||[];
+  p.innerHTML=`<div class="card"><h2>دورات الاختبار</h2>
+  <table><thead><tr><th>الدورة</th><th>البداية</th><th>المدة (شهر)</th><th>نشطة</th><th>إجراء</th></tr></thead><tbody>
+  ${list.map(c=>`<tr><td>${esc(c.name)}</td><td>${c.starts_on}</td><td>${c.duration_months}</td><td>${c.is_active?'نعم':'لا'}</td>
+    <td><button class="ghost" data-cycle="${c.id}">احتساب الأهلية وعرضها</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا دورات</td></tr>'}
+  </tbody></table></div>
+  ${perms.has('settings')?`<div class="card"><h2>إنشاء دورة</h2>
+    <div class="grid">
+      <div><label>اسم الدورة</label><input id="cyName" placeholder="دورة يناير ٢٠٢٧"></div>
+      <div><label>تاريخ البداية</label><input id="cyDate" type="date"></div>
+      <div><label>المدة بالأشهر</label><input id="cyMonths" type="number" value="6"></div>
+    </div>
+    <button class="primary" id="cyAdd">إنشاء</button></div>`:''}
+  <div id="eligBox"></div>`;
+  p.querySelectorAll('button[data-cycle]').forEach(b=>b.onclick=()=>showEligibility(b.dataset.cycle));
+  const a=$('#cyAdd');
+  if(a) a.onclick=async()=>{
+    const name=$('#cyName').value.trim(), d=$('#cyDate').value;
+    if(!name||!d) return msg('الاسم والتاريخ مطلوبان','err');
+    const {error}=await sb.rpc('fn_create_cycle',{p_name:name, p_start:d, p_months:parseInt($('#cyMonths').value||'6',10)});
+    if(error) return msg('فشل الإنشاء: '+error.message,'err');
+    msg('تم إنشاء الدورة'); viewCycles();
+  };
+}
+
+async function showEligibility(cycleId){
+  const box=$('#eligBox'); box.innerHTML='<div class="card">جارٍ الاحتساب…</div>';
+  const {data:r,error}=await sb.rpc('fn_compute_eligibility',{p_cycle:cycleId});
+  if(error){ box.innerHTML='<div class="card">تعذر الاحتساب: '+esc(error.message)+'</div>'; return; }
+  const {data:rows}=await sb.rpc('fn_eligibility_list',{p_cycle:cycleId});
+  const ST={not_tested:'لم تختبر',eligible:'مؤهلة',not_due:'لم يحن الموعد',scheduling:'قيد تحديد موعد',scheduled:'تم تحديده',tested:'تم الاختبار',approved:'تم اعتماد الاختبار',postponed:'مؤجلة',late:'متأخرة'};
+  box.innerHTML=`<div class="card"><h2>الأهلية (${r.homes} دار)</h2>
+  <table><thead><tr><th>الدار</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th></tr></thead><tbody>
+  ${(rows||[]).map(x=>`<tr><td>${esc(x.home_name)}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا بيانات</td></tr>'}
+  </tbody></table></div>`;
+}
+
+
+const QCOUNT={3:6,5:7,10:9,15:9,20:11,30:12};
+const LEVEL_AR={3:'3 أجزاء',5:'5 أجزاء',10:'10 أجزاء',15:'15 جزءًا',20:'20 جزءًا',30:'30 جزءًا'};
+
+async function printSheet(homeId){
+  const {data:h}=await sb.from('homes').select('*').eq('id',homeId).single();
+  const {data:st}=await sb.from('students').select('*').eq('home_id',homeId).neq('status','rejected').order('level').order('full_name');
+  if(!h||!st||!st.length) return msg('لا طلاب لطباعة كشف','err');
+  const {data:govs}=await sb.from('governorates').select('id,name');
+  const {data:ctrs}=await sb.from('centers').select('id,name');
+  const {data:vils}=await sb.from('villages').select('id,name');
+  const nm=(a,id)=>(a||[]).find(x=>x.id===id)?.name||'—';
+
+  // تجميع حسب المستوى ثم صفحات 15 طالبًا
+  const byLevel={};
+  st.forEach(s=>{(byLevel[s.level]=byLevel[s.level]||[]).push(s);});
+  const pages=[];
+  Object.keys(byLevel).map(Number).sort((a,b)=>a-b).forEach(lvl=>{
+    const arr=byLevel[lvl].slice().sort((a,b)=>a.full_name.localeCompare(b.full_name,'ar'));
+    for(let i=0;i<arr.length;i+=15) pages.push({level:lvl, students:arr.slice(i,i+15)});
+  });
+
+  const today=new Date().toISOString().slice(0,10);
+  const html=pages.map(pg=>{
+    const q=QCOUNT[pg.level]||9;
+    const head=Array.from({length:q},(_,i)=>`<th>س${i+1}</th>`).join('');
+    const rows=pg.students.map((s,i)=>`<tr><td>${i+1}</td><td class="name">${esc(s.full_name)}</td><td>${s.level}</td>${'<td></td>'.repeat(q)}<td></td><td></td><td></td></tr>`).join('');
+    return `<div class="page">
+      <div class="hdr"><h1>مؤسسة ريحانة — كشف اختبار</h1>
+      <table>
+        <tr><td>اسم صاحب الدار: <b>${esc(h.owner_name)}</b></td><td>الرقم القومي: <b>${esc((h.owner_national_id_hash||'').slice(0,6)||'—')}</b></td><td>الهاتف: <b>${esc(h.owner_phone||'—')}</b></td></tr>
+        <tr><td>المحافظة: <b>${esc(nm(govs,h.governorate_id))}</b></td><td>المركز: <b>${esc(nm(ctrs,h.center_id))}</b></td><td>القرية: <b>${esc(nm(vils,h.village_id))}</b></td></tr>
+        <tr><td>اسم الدار: <b>${esc(h.name)}</b></td><td>تاريخ الاختبار: <b>${today}</b></td><td>المستوى: <b>${LEVEL_AR[pg.level]||pg.level}</b></td></tr>
+      </table></div>
+      <table class="grid"><thead><tr><th style="width:5%">م</th><th style="width:30%">الاسم الرباعي</th><th style="width:7%">المستوى</th>${head}<th style="width:7%">التجويد</th><th style="width:8%">المجموع</th><th style="width:9%">ملاحظات</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="foot"><div>توقيع المختبر: ..............................</div><div>تاريخ التحرير: ..............................</div></div>
+    </div>`;
+  }).join('');
+
+  let el=document.querySelector('#sheet');
+  if(!el){ el=document.createElement('div'); el.id='sheet'; document.body.appendChild(el); }
+  el.innerHTML=html;
+  window.print();
+}
 async function viewUsers(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
   const [{data:profs,error},{data:roles},{data:scopesAll},{data:govs},{data:regs}] = await Promise.all([
