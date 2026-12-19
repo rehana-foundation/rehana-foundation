@@ -163,6 +163,7 @@ function renderShell(){
   if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
   if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
   if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
+  if(profile.can_view_results && perms.has('view')) tabs.push(['grades','الدرجات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -179,6 +180,7 @@ function route(tab){
   if(tab==='dash') return viewDash();
   if(tab==='homes') return viewHomes();
   if(tab==='cycles') return viewCycles();
+  if(tab==='grades') return viewGrades();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -530,9 +532,28 @@ async function showEligibility(cycleId){
   const {data:rows}=await sb.rpc('fn_eligibility_list',{p_cycle:cycleId});
   const ST={not_tested:'لم تختبر',eligible:'مؤهلة',not_due:'لم يحن الموعد',scheduling:'قيد تحديد موعد',scheduled:'تم تحديده',tested:'تم الاختبار',approved:'تم اعتماد الاختبار',postponed:'مؤجلة',late:'متأخرة'};
   box.innerHTML=`<div class="card"><h2>الأهلية (${r.homes} دار)</h2>
-  <table><thead><tr><th>الدار</th><th>الطلاب</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th><th>السبب</th></tr></thead><tbody>
-  ${(rows||[]).map(x=>`<tr><td>${esc(x.home_name)}</td><td>${x.students}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td><td class="muted">${esc(x.reason||'—')}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا بيانات</td></tr>'}
-  </tbody></table></div>`;
+  <table><thead><tr><th>الدار</th><th>الطلاب</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th><th>السبب</th><th>إجراء</th></tr></thead><tbody>
+  ${(rows||[]).map(x=>`<tr data-home="${x.home_id}"><td>${esc(x.home_name)}</td><td>${x.students}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td><td class="muted">${esc(x.reason||'—')}</td>
+    <td style="white-space:nowrap"><input type="date" class="cyDate" style="width:130px"><button class="ghost cySet" data-home="${x.home_id}">تحديد موعد</button>
+    <input placeholder="سبب التأجيل" class="cyWhy" style="width:110px"><button class="ghost cyPost" data-home="${x.home_id}">تأجيل</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا بيانات</td></tr>'}
+  </tbody></table></div>
+  <div class="card"><h2>الاستثناءات</h2><div id="excBox"></div></div>`;
+
+  box.querySelectorAll('.cySet').forEach(b=>b.onclick=async()=>{
+    const tr=b.closest('tr'); const d=tr.querySelector('.cyDate').value;
+    if(!d) return msg('اختر تاريخ الاختبار','err');
+    const {error}=await sb.rpc('fn_schedule_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_date:d});
+    if(error) return msg(error.message,'err');
+    msg('تم تحديد الموعد'); showEligibility(cycleId);
+  });
+  box.querySelectorAll('.cyPost').forEach(b=>b.onclick=async()=>{
+    const tr=b.closest('tr'); const w=tr.querySelector('.cyWhy').value.trim();
+    if(!w) return msg('سبب التأجيل مطلوب','err');
+    const {error}=await sb.rpc('fn_postpone_exam',{p_cycle:cycleId,p_home:b.dataset.home,p_reason:w});
+    if(error) return msg(error.message,'err');
+    msg('تم التأجيل بسبب موثق'); showEligibility(cycleId);
+  });
+  await loadExceptions(cycleId);
 }
 
 
@@ -553,7 +574,7 @@ async function printSheet(homeId){
   st.forEach(s=>{(byLevel[s.level]=byLevel[s.level]||[]).push(s);});
   const pages=[];
   Object.keys(byLevel).map(Number).sort((a,b)=>a-b).forEach(lvl=>{
-    const arr=byLevel[lvl].slice().sort((a,b)=>a.full_name.localeCompare(b.full_name,'ar'));
+    const arr=byLevel[lvl].slice().sort((a,b)=>a.full_name.localeCompare(b.full_name,'ar',{numeric:true,sensitivity:'base'}));
     for(let i=0;i<arr.length;i+=15) pages.push({level:lvl, students:arr.slice(i,i+15)});
   });
 
@@ -580,6 +601,92 @@ async function printSheet(homeId){
   if(!el){ el=document.createElement('div'); el.id='sheet'; document.body.appendChild(el); }
   el.innerHTML=html;
   window.print();
+}
+
+const EXC_AR={early:'اختبار قبل الموعد',repeat:'إعادة اختبار في الدورة'};
+async function loadExceptions(cycleId){
+  const box=$('#excBox'); if(!box) return;
+  const {data:ex,error}=await sb.rpc('fn_exceptions_list',{p_cycle:cycleId});
+  if(error){ box.innerHTML='<p class="muted">تعذر التحميل: '+esc(error.message)+'</p>'; return; }
+  const rows=(ex||[]).map(x=>`<tr><td>${esc(x.home_name)}</td><td>${EXC_AR[x.kind]||x.kind}</td><td>${esc(x.reason)}</td><td>${x.status==='approved'?'معتمد':(x.status==='rejected'?'مرفوض':'قيد الانتظار')}</td>
+    <td>${x.status==='pending'?`<button class="ghost excDec" data-id="${x.id}" data-ok="1">اعتماد</button><button class="ghost excDec" data-id="${x.id}" data-ok="0">رفض</button>`:''}</td></tr>`).join('');
+  box.innerHTML=`<table><thead><tr><th>الدار</th><th>النوع</th><th>السبب</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="muted">لا استثناءات</td></tr>'}</tbody></table>
+  <div class="grid" style="margin-top:10px">
+    <div><label>الدار</label><select id="excHome"></select></div>
+    <div><label>النوع</label><select id="excKind"><option value="early">اختبار قبل الموعد</option><option value="repeat">إعادة اختبار في الدورة</option></select></div>
+    <div><label>السبب</label><input id="excReason" placeholder="سبب مكتوب"></div>
+  </div>
+  <button class="primary" id="excAdd">طلب استثناء</button>`;
+  const {data:hs}=await sb.from('homes').select('id,name').order('name');
+  $('#excHome').innerHTML=(hs||[]).map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join('');
+  box.querySelectorAll('.excDec').forEach(b=>b.onclick=async()=>{
+    const {error}=await sb.rpc('fn_decide_exception',{p_id:b.dataset.id,p_approve:b.dataset.ok==='1'});
+    if(error) return msg(error.message,'err');
+    msg('تم تسجيل القرار'); loadExceptions(cycleId);
+  });
+  const add=$('#excAdd'); if(add) add.onclick=async()=>{
+    const r=$('#excReason').value.trim(); if(!r) return msg('السبب مطلوب','err');
+    const {error}=await sb.rpc('fn_request_exception',{p_cycle:cycleId,p_home:$('#excHome').value,p_kind:$('#excKind').value,p_reason:r});
+    if(error) return msg(error.message,'err');
+    msg('تم تسجيل الطلب'); loadExceptions(cycleId);
+  };
+}
+
+async function viewGrades(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:cy},{data:hs}]=await Promise.all([
+    sb.from('exam_cycles').select('*').order('starts_on',{ascending:false}),
+    sb.from('homes').select('id,name').order('name')
+  ]);
+  p.innerHTML=`<div class="card"><h2>إدخال الدرجات</h2>
+    <p class="muted">الدرجات لا تُقرأ إلا عبر دالة محمية مسجلة في سجل التدقيق، ولا يراها إلا حساب مخصص لذلك.</p>
+    <div class="grid">
+      <div><label>الدورة</label><select id="gCycle">${(cy||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label>الدار</label><select id="gHome">${(hs||[]).map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></div>
+    </div>
+    <button class="primary" id="gLoad">تحميل كشف الدرجات</button></div>
+    <div id="gBox"></div>`;
+  $('#gLoad').onclick=()=>loadGradeSheet($('#gCycle').value,$('#gHome').value);
+}
+
+async function loadGradeSheet(cycleId,homeId){
+  const box=$('#gBox'); box.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data:recId,error:rErr}=await sb.rpc('fn_home_record',{p_cycle:cycleId,p_home:homeId});
+  if(rErr){ box.innerHTML='<div class="card">تعذر: '+esc(rErr.message)+'</div>'; return; }
+  if(!recId){ box.innerHTML='<div class="card">لا يوجد سجل اختبار لهذه الدار في هذه الدورة. حدد الموعد أولًا من تبويب دورات الاختبار.</div>'; return; }
+  const {data:existing,error:gErr}=await sb.rpc('get_exam_results',{p_record:recId});
+  if(gErr){ box.innerHTML='<div class="card">غير مصرح بقراءة الدرجات: '+esc(gErr.message)+'</div>'; return; }
+  const {data:st}=await sb.from('students').select('id,full_name,level').eq('home_id',homeId).neq('status','rejected').order('level').order('full_name');
+  const have={}; (existing||[]).forEach(x=>have[x.student_id]=x);
+  const rows=(st||[]).map(s=>{
+    const q=QCOUNT[s.level]||9, ex=have[s.id];
+    const cells=Array.from({length:q},(_,i)=>`<input type="number" min="0" max="100" step="0.5" class="sc" data-i="${i}" value="${ex&&ex.scores&&ex.scores[i]!=null?ex.scores[i]:''}" style="width:52px">`).join('');
+    return `<tr data-sid="${s.id}" data-q="${q}"><td>${esc(s.full_name)}</td><td>${s.level}</td>${cells}<td><input type="number" min="0" max="100" step="0.5" class="tw" value="${ex&&ex.tajweed!=null?ex.tajweed:''}" style="width:56px"></td><td class="tot">${ex&&ex.total!=null?ex.total:'—'}</td></tr>`;
+  }).join('');
+  const qmax=Math.max(...(st||[]).map(s=>QCOUNT[s.level]||9),9);
+  box.innerHTML=`<div class="card"><h2>كشف الدرجات</h2>
+    <table><thead><tr><th>الطالب</th><th>المستوى</th>${Array.from({length:qmax},(_,i)=>`<th>س${i+1}</th>`).join('')}<th>التجويد</th><th>المجموع</th></tr></thead><tbody>${rows||'<tr><td colspan="4" class="muted">لا طلاب</td></tr>'}</tbody></table>
+    <div style="margin-top:10px"><label>سبب التعديل (مطلوب فقط عند تعديل درجة محفوظة)</label><input id="gReason" placeholder="سبب التعديل"></div>
+    <button class="primary" id="gSave">حفظ الدرجات</button>
+    ${perms.has('approve')?`<button class="ghost" id="gApprove" style="margin-right:8px">اعتماد النتائج</button>`:''}</div>`;
+  const recalc=tr=>{ let s=0; tr.querySelectorAll('.sc').forEach(i=>{ if(i.value!=='') s+=parseFloat(i.value)||0; }); const tw=tr.querySelector('.tw').value; if(tw!=='') s+=parseFloat(tw)||0; tr.querySelector('.tot').textContent=s; };
+  box.querySelectorAll('tr[data-sid]').forEach(tr=>tr.querySelectorAll('input').forEach(i=>i.oninput=()=>recalc(tr)));
+  $('#gSave').onclick=async()=>{
+    const reason=$('#gReason').value.trim(); let saved=0, errs=[];
+    for(const tr of box.querySelectorAll('tr[data-sid]')){
+      const scores=[...tr.querySelectorAll('.sc')].map(i=>i.value===''?0:parseFloat(i.value));
+      const tw=tr.querySelector('.tw').value===''?0:parseFloat(tr.querySelector('.tw').value);
+      const {error}=await sb.rpc('fn_save_exam_result',{p_record:recId,p_student:tr.dataset.sid,p_scores:scores,p_tajweed:tw,p_reason:reason||null});
+      if(error) errs.push(tr.querySelector('td').textContent+': '+error.message); else saved++;
+    }
+    if(errs.length) msg('حُفظ '+saved+' — أخطاء: '+errs[0],'err'); else msg('تم حفظ '+saved+' طالبًا');
+    loadGradeSheet(cycleId,homeId);
+  };
+  const ap=$('#gApprove'); if(ap) ap.onclick=async()=>{
+    const {error}=await sb.rpc('fn_approve_exam_record',{p_record:recId});
+    if(error) return msg(error.message,'err');
+    msg('تم اعتماد نتائج الاختبار'); loadGradeSheet(cycleId,homeId);
+  };
 }
 async function viewUsers(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
