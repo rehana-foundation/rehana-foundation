@@ -141,6 +141,7 @@ function renderShell(){
   }
   const tabs=[['structure','البنية الإدارية']];
   if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
+  if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -155,6 +156,7 @@ function renderShell(){
 function route(tab){
   if(tab==='structure') return viewStructure();
   if(tab==='homes') return viewHomes();
+  if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
   if(tab==='about') return viewAbout();
@@ -268,6 +270,8 @@ async function viewHome(id){
   <div class="card"><h2>${esc(h.name)}</h2>
     <p class="muted">صاحب الدار: ${esc(h.owner_name)} — ${esc(h.owner_phone||'')} — عدد الطلاب: ${(st||[]).length}</p>
     <button class="ghost" id="back">رجوع</button>
+    ${perms.has('add')?`<button class="primary" id="submitFile" style="margin-right:8px">إرسال الملف للمراجعة</button>`:''}
+    <span id="subStatus" class="muted" style="margin-right:10px"></span>
     ${perms.has('add')?`<div style="margin-top:12px">
       <label>استيراد ملف Excel</label>
       <input type="file" id="xls" accept=".xlsx,.xls,.csv">
@@ -281,6 +285,16 @@ async function viewHome(id){
   </tbody></table></div>
   <div id="importResult"></div>`;
   $('#back').onclick=()=>viewHomes();
+  sb.from('submissions').select('status,students_count,submitted_at').eq('home_id',id).order('created_at',{ascending:false}).limit(1)
+    .then(({data})=>{ const s=(data||[])[0]; if(s) $('#subStatus').textContent='حالة الملف: '+(SUB_AR[s.status]||s.status); });
+  const sbmt=$('#submitFile');
+  if(sbmt) sbmt.onclick=async()=>{
+    sbmt.disabled=true;
+    const {data,error}=await sb.rpc('fn_submit_home',{p_home:id});
+    sbmt.disabled=false;
+    if(error) return msg('فشل الإرسال: '+error.message,'err');
+    msg('تم إرسال الملف للمراجعة ('+data.students+' طالبًا)'); viewHome(id);
+  };
   const tpl=$('#tpl'); if(tpl) tpl.onclick=downloadTemplate;
   const imp=$('#doImport'); if(imp) imp.onclick=()=>doImport(id);
 }
@@ -339,6 +353,36 @@ async function doImport(homeId){
   }catch(e){
     out.innerHTML='<div class="card">تعذر قراءة الملف: '+esc(e.message)+'</div>';
   }
+}
+
+
+const SUB_AR={draft:'مسودة',submitted:'مرسل للمراجعة',under_review:'قيد المراجعة',accepted:'مقبول',rejected:'مرفوض',returned_for_edit:'أعيد للتعديل'};
+
+async function viewReviews(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data,error}=await sb.from('submissions').select('*').order('submitted_at',{ascending:false, nullsFirst:false}).limit(50);
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  const {data:hs}=await sb.from('homes').select('id,name');
+  const hname=id=>(hs||[]).find(h=>h.id===id)?.name||'—';
+  p.innerHTML=`<div class="card"><h2>ملفات الدور</h2>
+  <table><thead><tr><th>الدار</th><th>الطلاب</th><th>الحالة</th><th>تاريخ الإرسال</th><th>إجراء</th></tr></thead><tbody>
+  ${(data||[]).map(s=>`<tr><td>${esc(hname(s.home_id))}</td><td>${s.students_count}</td>
+    <td><span class="pill ${s.status==='accepted'?'ok':(s.status==='rejected'?'warn':'')}">${SUB_AR[s.status]||s.status}</span></td>
+    <td>${s.submitted_at? new Date(s.submitted_at).toLocaleString('ar-EG'):'—'}</td>
+    <td>${(perms.has('accept')||perms.has('reject'))?`
+      <button class="ghost" data-acc="${s.id}">قبول</button>
+      <button class="danger" data-rej="${s.id}">رفض</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا ملفات</td></tr>'}
+  </tbody></table></div>`;
+  p.querySelectorAll('button[data-acc]').forEach(b=>b.onclick=()=>decide(b.dataset.acc,'accept'));
+  p.querySelectorAll('button[data-rej]').forEach(b=>b.onclick=()=>decide(b.dataset.rej,'reject'));
+}
+
+async function decide(subId, kind){
+  let reason=null;
+  if(kind==='reject'){ reason=prompt('سبب الرفض (إلزامي):'); if(!reason) return; }
+  const {data,error}=await sb.rpc('fn_decide_submission',{p_sub:subId, p_decision:kind, p_reason:reason});
+  if(error) return msg('فشل القرار: '+error.message,'err');
+  msg('تم تسجيل القرار: '+(SUB_AR[data.status]||data.status)); viewReviews();
 }
 
 async function viewUsers(){
