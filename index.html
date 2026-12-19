@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>منظومة مؤسسة ريحانة</title>
+<style>
+:root{--navy:#1a3956;--blue:#4472c4;--gold:#e5b94c;--bg:#f4f6fa;--line:#dbe2ec;--ink:#1b2733;--muted:#5b6b7c;--ok:#2e7d32;--warn:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Sans Arabic',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header{background:var(--navy);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header .brand{font-weight:700;font-size:18px}
+header .sub{color:#c9d6e6;font-size:13px}
+header .spacer{flex:1}
+header button{background:transparent;border:1px solid #4a6b8f;color:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;font-family:inherit}
+main{max-width:1100px;margin:18px auto;padding:0 14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h1{font-size:20px;margin:0 0 12px;color:var(--navy)}
+h2{font-size:17px;margin:0 0 10px;color:var(--navy)}
+label{display:block;margin:8px 0 4px;font-size:13px;color:var(--muted)}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:14px;background:#fff}
+button.primary{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;font-family:inherit;font-size:14px;margin-top:10px}
+button.ghost{background:#fff;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit;font-size:13px}
+button.danger{background:var(--warn);color:#fff;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{background:#eef2f8;color:var(--navy);text-align:right;padding:8px;border-bottom:1px solid var(--line);font-weight:600}
+td{padding:8px;border-bottom:1px solid #eef1f6;vertical-align:top}
+tr:hover td{background:#fafcff}
+.pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;background:#eef2f8;color:var(--navy)}
+.pill.ok{background:#e7f4e8;color:var(--ok)}
+.pill.warn{background:#fdecea;color:var(--warn)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{background:#fff;border:1px solid var(--line);border-radius:20px;padding:7px 14px;cursor:pointer;font-family:inherit;font-size:13.5px;color:var(--navy)}
+.tabs button.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-size:14px;display:none}
+.msg.show{display:block}
+.msg.err{background:#fdecea;color:var(--warn);border:1px solid #f5c6c2}
+.msg.ok{background:#e7f4e8;color:var(--ok);border:1px solid #c3e2c5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.muted{color:var(--muted);font-size:13px}
+.hidden{display:none!important}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
+code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand">مؤسسة ريحانة</div>
+    <div class="sub">المنظومة الإدارية — المرحلة الأولى</div>
+  </div>
+  <div class="spacer"></div>
+  <div id="who" class="sub"></div>
+  <button id="btnOut" class="hidden">خروج</button>
+</header>
+
+<main>
+  <div id="msg" class="msg"></div>
+
+  <!-- تسجيل الدخول -->
+  <section id="authView" class="card" style="max-width:430px;margin:40px auto">
+    <h1>دخول المنظومة</h1>
+    <label>البريد الإلكتروني</label>
+    <input id="email" type="email" autocomplete="username" placeholder="name@example.com">
+    <label>كلمة المرور</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
+    <button class="primary" id="btnLogin">دخول</button>
+    <button class="ghost" id="btnSignup" style="margin-top:8px">إنشاء حساب جديد</button>
+    <p class="muted" style="margin-top:12px">الحساب الجديد يبقى «قيد الاعتماد» حتى يحدد له المسؤول وظيفته ونطاقه.</p>
+  </section>
+
+  <!-- التطبيق -->
+  <section id="appView" class="hidden">
+    <div class="card" id="profileCard"></div>
+    <div class="tabs" id="tabs"></div>
+    <div id="panel"></div>
+  </section>
+</main>
+<footer>منظومة مؤسسة ريحانة — إعداد وتطوير: أ/ أحمد ياسر فرحات</footer>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SUPABASE_URL = 'https://lkpdqqtiufgeudaghknq.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_pTvfwrjDrqoZuZNIIei4Bw_BYtdzfW5';
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const ROLE_AR = {admin:'الأدمن الرئيسي',gov_supervisor:'مشرف المحافظة',region_supervisor:'مشرف المنطقة',data_entry:'مدخل البيانات',examiner:'المختبر',home_owner:'صاحب الدار',pending:'بدون وظيفة'};
+const STATUS_AR = {active:'نشط',warned:'تحذير',suspended:'موقوف مؤقتًا',pending:'قيد الاعتماد',disabled:'معطل'};
+const $ = (s)=>document.querySelector(s);
+const msg = (t,cls='ok')=>{const m=$('#msg');m.className='msg show '+cls;m.textContent=t;setTimeout(()=>{m.className='msg';},6000);};
+
+let profile=null, perms=new Set(), scopes=[];
+
+function show(view){ $('#authView').classList.toggle('hidden', view!=='auth'); $('#appView').classList.toggle('hidden', view!=='app'); $('#btnOut').classList.toggle('hidden', view!=='app'); }
+
+async function loadProfile(){
+  const {data:{user}} = await sb.auth.getUser();
+  if(!user){ profile=null; show('auth'); return; }
+  const {data:p,error} = await sb.from('profiles').select('*').eq('id',user.id).single();
+  if(error){ msg('تعذر قراءة الملف: '+error.message,'err'); }
+  profile = p || null;
+  perms = new Set();
+  scopes = [];
+  if(profile){
+    const {data:rp} = await sb.from('role_permissions').select('permission').eq('role_id',profile.role_id);
+    (rp||[]).forEach(r=>perms.add(r.permission));
+    const {data:up} = await sb.from('user_permissions').select('permission,allowed').eq('user_id',profile.id);
+    (up||[]).forEach(r=>{ r.allowed?perms.add(r.permission):perms.delete(r.permission); });
+    const {data:sc} = await sb.from('user_scopes').select('*').eq('user_id',profile.id);
+    scopes = sc||[];
+  }
+  renderShell();
+}
+
+function renderShell(){
+  if(!profile){ show('auth'); return; }
+  show('app');
+  const st = profile.status;
+  $('#who').textContent = (profile.full_name||profile.email||'')+' — '+(ROLE_AR[profile.role_id]||profile.role_id);
+  const scopeTxt = scopes.length? scopes.map(s=>{
+    if(s.level==='org') return 'المؤسسة';
+    if(s.level==='governorate') return 'محافظة';
+    if(s.level==='region') return 'منطقة';
+    if(s.level==='home') return 'دار';
+    return s.level;
+  }).join('، ') : 'لا يوجد نطاق';
+  $('#profileCard').innerHTML = `
+    <h2>ملفي</h2>
+    <div class="grid">
+      <div><div class="muted">الاسم</div><div>${esc(profile.full_name||'—')}</div></div>
+      <div><div class="muted">البريد</div><div><code>${esc(profile.email||'')}</code></div></div>
+      <div><div class="muted">الوظيفة</div><div>${ROLE_AR[profile.role_id]||profile.role_id}</div></div>
+      <div><div class="muted">الحالة</div><div><span class="pill ${st==='active'?'ok':(st==='pending'?'warn':'')}">${STATUS_AR[st]||st}</span></div></div>
+      <div><div class="muted">النطاق</div><div>${scopeTxt}</div></div>
+      <div><div class="muted">صلاحياتي</div><div>${perms.size? [...perms].join('، ') : 'لا صلاحيات'}</div></div>
+    </div>`;
+  if(st==='pending'){
+    $('#tabs').innerHTML=''; $('#panel').innerHTML='<div class="card"><h2>حسابك قيد الاعتماد</h2><p>تم إنشاء الحساب. يحتاج المسؤول إلى تحديد وظيفتك ونطاقك قبل أن تظهر لك البيانات.</p></div>';
+    return;
+  }
+  const tabs=[['structure','البنية الإدارية']];
+  if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
+  if(perms.has('view')) tabs.push(['audit','سجل التدريب']);
+  tabs.push(['about','عن المرحلة']);
+  $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    $('#tabs').querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); route(b.dataset.tab);
+  });
+  route(tabs[0][0]);
+}
+
+function route(tab){
+  if(tab==='structure') return viewStructure();
+  if(tab==='users') return viewUsers();
+  if(tab==='audit') return viewAudit();
+  if(tab==='about') return viewAbout();
+}
+
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+async function viewStructure(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [g,c,r,v] = await Promise.all([
+    sb.from('governorates').select('*').order('name'),
+    sb.from('centers').select('*').order('name'),
+    sb.from('regions').select('*').order('name'),
+    sb.from('villages').select('*').order('name')
+  ]);
+  const canWrite = perms.has('manage');
+  const gname=id=>(g.data||[]).find(x=>x.id===id)?.name||'—';
+  p.innerHTML=`
+  <div class="card">
+    <h2>المحافظات</h2>
+    <table><thead><tr><th>المحافظة</th><th>الكود</th></tr></thead><tbody>
+    ${(g.data||[]).map(x=>`<tr><td>${esc(x.name)}</td><td><code>${esc(x.code||'')}</code></td></tr>`).join('')||'<tr><td colspan="2" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>
+    ${canWrite?`<div class="grid" style="margin-top:12px">
+      <div><label>اسم محافظة جديدة</label><input id="gName" placeholder="مثال: بني سويف"></div>
+      <div><label>الكود</label><input id="gCode" placeholder="BNS"></div>
+      <div style="display:flex;align-items:flex-end"><button class="primary" id="gAdd">إضافة محافظة</button></div>
+    </div>`:''}
+  </div>
+  <div class="card">
+    <h2>المناطق</h2>
+    <table><thead><tr><th>المنطقة</th><th>المحافظة</th></tr></thead><tbody>
+    ${(r.data||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(gname(x.governorate_id))}</td></tr>`).join('')||'<tr><td colspan="2" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>المراكز</h2>
+    <table><thead><tr><th>المركز</th><th>المحافظة</th></tr></thead><tbody>
+    ${(c.data||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(gname(x.governorate_id))}</td></tr>`).join('')||'<tr><td colspan="2" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>
+  </div>
+  <div class="card">
+    <h2>القرى</h2>
+    <table><thead><tr><th>القرية</th><th>المركز</th><th>المنطقة</th></tr></thead><tbody>
+    ${(v.data||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc((c.data||[]).find(y=>y.id===x.center_id)?.name||'—')}</td><td>${esc((r.data||[]).find(y=>y.id===x.region_id)?.name||'—')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا بيانات</td></tr>'}
+    </tbody></table>
+  </div>`;
+  const add=$('#gAdd');
+  if(add) add.onclick=async()=>{
+    const name=$('#gName').value.trim(), code=$('#gCode').value.trim();
+    if(!name) return msg('اكتب اسم المحافظة','err');
+    const {error} = await sb.from('governorates').insert({name, code: code||null});
+    if(error) return msg('فشل الإضافة: '+error.message,'err');
+    msg('تمت إضافة المحافظة'); viewStructure();
+  };
+}
+
+async function viewUsers(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:profs,error},{data:roles},{data:scopesAll}] = await Promise.all([
+    sb.from('profiles').select('*').order('created_at',{ascending:false}),
+    sb.from('roles').select('*').order('id'),
+    sb.from('user_scopes').select('*')
+  ]);
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  const isAdmin = profile.role_id==='admin';
+  p.innerHTML=`<div class="card"><h2>الحسابات</h2>
+  <table><thead><tr><th>الاسم</th><th>البريد</th><th>الوظيفة</th><th>الحالة</th><th>النطاق</th><th>إجراء</th></tr></thead><tbody>
+  ${(profs||[]).map(u=>{
+     const us=(scopesAll||[]).filter(s=>s.user_id===u.id);
+     return `<tr>
+       <td>${esc(u.full_name||'—')}</td>
+       <td><code>${esc(u.email||'')}</code></td>
+       <td>${ROLE_AR[u.role_id]||u.role_id}</td>
+       <td><span class="pill ${u.status==='active'?'ok':(u.status==='pending'?'warn':'')}">${STATUS_AR[u.status]||u.status}</span></td>
+       <td>${us.length? us.map(s=>s.level).join('، ') : '—'}</td>
+       <td>${isAdmin?`<button class="ghost" data-uid="${u.id}" data-name="${esc(u.full_name||u.email)}">تعديل</button>`:'—'}</td>
+     </tr>`;}).join('')}
+  </tbody></table>
+  <p class="muted">تعديل الحساب: الوظيفة والحالة والنطاق. لا يستطيع أي مستخدم تعديل وظيفته أو صلاحياته بنفسه.</p></div>
+  <div id="editBox"></div>`;
+  p.querySelectorAll('button[data-uid]').forEach(b=>b.onclick=()=>openEdit(b.dataset.uid,b.dataset.name));
+}
+
+async function openEdit(uid,name){
+  const [{data:roles},{data:govs},{data:regs},{data:cur}] = await Promise.all([
+    sb.from('roles').select('*').order('id'),
+    sb.from('governorates').select('*').order('name'),
+    sb.from('regions').select('*').order('name'),
+    sb.from('user_scopes').select('*').eq('user_id',uid)
+  ]);
+  const box=$('#editBox');
+  box.innerHTML=`<div class="card"><h2>تعديل: ${esc(name)}</h2>
+   <label>الوظيفة</label>
+   <select id="eRole">${(roles||[]).filter(r=>r.id!=='pending').map(r=>`<option value="${r.id}">${ROLE_AR[r.id]||r.id}</option>`).join('')}</select>
+   <label>الحالة</label>
+   <select id="eStatus">
+     ${['active','warned','suspended','pending','disabled'].map(s=>`<option value="${s}">${STATUS_AR[s]}</option>`).join('')}
+   </select>
+   <label>مستوى النطاق</label>
+   <select id="eLevel"><option value="org">المؤسسة</option><option value="governorate">محافظة</option><option value="region">منطقة</option><option value="home">دار</option></select>
+   <label>المحافظة (إن كان النطاق محافظة)</label>
+   <select id="eGov"><option value="">—</option>${(govs||[]).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select>
+   <label>المنطقة (إن كان النطاق منطقة)</label>
+   <select id="eReg"><option value="">—</option>${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
+   <button class="primary" id="eSave">حفظ</button>
+   <button class="ghost" id="eCancel" style="margin-top:8px">إلغاء</button>
+   <p class="muted">النطاقات الحالية: ${(cur||[]).map(s=>s.level).join('، ')||'لا شيء'}</p>
+  </div>`;
+  $('#eCancel').onclick=()=>{box.innerHTML='';};
+  $('#eSave').onclick=async()=>{
+    const role_id=$('#eRole').value, status=$('#eStatus').value, level=$('#eLevel').value;
+    const gov=$('#eGov').value||null, reg=$('#eReg').value||null;
+    const {error} = await sb.from('profiles').update({role_id,status}).eq('id',uid);
+    if(error) return msg('فشل التحديث: '+error.message,'err');
+    if(level){
+      const {error:e2} = await sb.from('user_scopes').insert({user_id:uid, level, governorate_id: level==='governorate'?gov:null, region_id: level==='region'?reg:null});
+      if(e2) return msg('تم تحديث الوظيفة، لكن فشل إضافة النطاق: '+e2.message,'err');
+    }
+    msg('تم حفظ الحساب'); box.innerHTML=''; viewUsers();
+  };
+}
+
+async function viewAudit(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const {data,error} = await sb.from('audit_logs').select('*').order('at',{ascending:false}).limit(60);
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  p.innerHTML=`<div class="card"><h2>آخر ٦٠ عملية</h2>
+  <table><thead><tr><th>الوقت</th><th>العملية</th><th>الكيان</th><th>المستخدم</th></tr></thead><tbody>
+  ${(data||[]).map(x=>`<tr><td>${new Date(x.at).toLocaleString('ar-EG')}</td><td>${esc(x.action)}</td><td>${esc(x.entity)}</td><td><code>${esc((x.actor_id||'').slice(0,8))}</code></td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا سجلات</td></tr>'}
+  </tbody></table></div>`;
+}
+
+function viewAbout(){
+  $('#panel').innerHTML=`<div class="card"><h2>المرحلة الأولى</h2>
+  <p>تشمل هذه المرحلة: قاعدة البيانات كاملة على Postgres، تسجيل الدخول، الوظائف والصلاحيات، البنية الإدارية (محافظات ومراكز وقرى ومناطق)، مشرفو المناطق ونطاقاتهم، وسجل التدقيق.</p>
+  <p>كل البيانات الحالية تجريبية وصناعية. لا توجد أي بيانات طلاب حقيقية.</p>
+  <p class="muted">مؤسسة ريحانة — إعداد وتطوير: أ/ أحمد ياسر فرحات</p></div>`;
+}
+
+// ---------- المصادقة ----------
+$('#btnLogin').onclick = async ()=>{
+  const email=$('#email').value.trim(), password=$('#password').value;
+  if(!email||!password) return msg('أدخل البريد وكلمة المرور','err');
+  const {error} = await sb.auth.signInWithPassword({email,password});
+  if(error) return msg('فشل الدخول: '+error.message,'err');
+  await loadProfile();
+};
+$('#btnSignup').onclick = async ()=>{
+  const email=$('#email').value.trim(), password=$('#password').value;
+  if(!email||password.length<8) return msg('البريد مطلوب وكلمة المرور ٨ أحرف على الأقل','err');
+  const {error} = await sb.auth.signUp({email,password});
+  if(error) return msg('فشل الإنشاء: '+error.message,'err');
+  msg('تم إنشاء الحساب. سيظهر «قيد الاعتماد» حتى يحدد المسؤول وظيفتك ونطاقك.');
+  await loadProfile();
+};
+$('#btnOut').onclick = async ()=>{ await sb.auth.signOut(); profile=null; show('auth'); };
+
+sb.auth.onAuthStateChange((_e)=>{ /* handled by loadProfile */ });
+await loadProfile();
+</script>
+</body>
+</html>
