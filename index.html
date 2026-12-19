@@ -177,6 +177,8 @@ function renderShell(){
   if(!profile){ show('auth'); return; }
   show('app');
   const st = profile.status;
+  const nb=document.querySelector('#btnNotif'); if(nb) nb.onclick=openNotifs;
+  refreshNotifs();
   $('#who').textContent = (profile.full_name||profile.email||'')+' — '+(ROLE_AR[profile.role_id]||profile.role_id);
   const scopeTxt = scopes.length? scopes.map(s=>{
     if(s.level==='org') return 'المؤسسة';
@@ -211,6 +213,7 @@ function renderShell(){
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['expenses','المصروفات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['indicators','المؤشرات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['search','البحث والتقارير']);
+  if(perms.has('view')) tabs.push(['complaints','الشكاوى والمستندات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -235,6 +238,7 @@ function route(tab){
   if(tab==='expenses') return viewExpenses();
   if(tab==='indicators') return viewIndicators();
   if(tab==='search') return viewSearch();
+  if(tab==='complaints') return viewComplaints();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1393,6 +1397,105 @@ async function runSearch(){
   out.innerHTML=`<table><thead><tr><th>النوع</th><th>الاسم</th><th>تفصيل</th></tr></thead><tbody>
     ${(data||[]).map(x=>`<tr><td>${esc(x.kind)}</td><td>${esc(x.label)}</td><td class="muted">${esc(x.detail||'')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا نتائج داخل نطاقك</td></tr>'}
   </tbody></table><p class="muted">النتائج مقصورة على نطاقك فقط.</p>`;
+}
+
+
+async function refreshNotifs(){
+  const {data}=await sb.rpc('fn_notifications_list');
+  const unread=(data||[]).filter(n=>!n.read_at).length;
+  const c=document.querySelector('#notifCount');
+  if(c) c.textContent = unread? '('+unread+')' : '';
+  return data||[];
+}
+async function openNotifs(){
+  const list=await refreshNotifs();
+  let box=document.querySelector('#notifBox');
+  if(box){ box.remove(); return; }
+  box=document.createElement('div'); box.id='notifBox';
+  box.style.cssText='position:absolute;top:56px;left:16px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:10px;min-width:280px;max-width:360px;z-index:80';
+  box.innerHTML=`<div style="font-weight:700;margin-bottom:6px">الإشعارات</div>`+
+    (list.length? list.map(n=>`<div style="border-top:1px solid #eef2f7;padding:6px 0"><div>${esc(n.title)}</div><div class="muted" style="font-size:12px">${esc(n.body||'')}</div></div>`).join('')
+     : '<div class="muted">لا إشعارات</div>');
+  document.body.appendChild(box);
+  for(const n of list.filter(x=>!x.read_at)) await sb.rpc('fn_notification_read',{p_id:n.id});
+  refreshNotifs();
+}
+
+async function viewComplaints(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:list},{data:docs},{data:users}]=await Promise.all([
+    sb.rpc('fn_complaints_list'),
+    sb.rpc('fn_documents_list'),
+    sb.from('profiles').select('id,full_name,email').order('full_name')
+  ]);
+  const ST={new:'جديدة',in_progress:'قيد المعالجة',resolved:'تم حلها',rejected:'مرفوضة',closed:'مغلقة'};
+  p.innerHTML=`<div class="card"><h2>الشكاوى</h2>
+    <table><thead><tr><th>الرقم</th><th>النوع</th><th>الوصف</th><th>الحالة</th><th>المسند إليه</th><th>المنطقة</th><th>إجراء</th></tr></thead><tbody>
+    ${(list||[]).map(c=>`<tr data-cid="${c.id}"><td>${esc(c.number||'—')}</td><td>${esc(c.type)}</td><td>${esc((c.description||'').slice(0,60))}</td>
+      <td>${ST[c.status]||c.status}</td><td>${esc(c.assignee||'—')}</td><td>${esc(c.region||'—')}</td>
+      <td><button class="ghost cOpen" data-id="${c.id}">فتح</button>${perms.has('edit')?`<button class="ghost cAssign" data-id="${c.id}">إسناد</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا شكاوى</td></tr>'}
+    </tbody></table>
+    <div class="grid" style="margin-top:10px">
+      <div><label>نوع الشكوى</label><input id="cType" placeholder="مثال: تأخر اختبار"></div>
+      <div><label>موضوع الشكوى (اختياري)</label><input id="cTarget" placeholder="اسم الدار أو المنطقة"></div>
+      <div><label>الوصف</label><input id="cDesc" placeholder="اشرح الشكوى"></div>
+      <div style="align-self:end"><button class="primary" id="cAdd">تقديم شكوى</button></div>
+    </div>
+    <div id="cThread" style="margin-top:12px"></div></div>
+    <div class="card"><h2>مركز المستندات</h2>
+    <table><thead><tr><th>الاسم</th><th>النوع</th><th>الظهور</th><th>أضافه</th><th>الرابط</th></tr></thead><tbody>
+    ${(docs||[]).map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(d.kind||'—')}</td><td>${d.visibility==='org'?'المؤسسة':'داخل النطاق'}</td><td>${esc(d.owner)}</td>
+      <td>${/^https?:\/\//.test(d.url||'')?`<a href="${esc(d.url)}" target="_blank" rel="noopener">فتح</a>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا مستندات</td></tr>'}
+    </tbody></table>
+    <div class="grid" style="margin-top:10px">
+      <div><label>اسم المستند</label><input id="dName"></div>
+      <div><label>الرابط</label><input id="dUrl" placeholder="https://…"></div>
+      <div><label>النوع</label><input id="dKind" placeholder="نموذج / قرار / محضر"></div>
+      <div><label>الظهور</label><select id="dVis"><option value="scoped">داخل النطاق</option><option value="org">المؤسسة</option></select></div>
+    </div>
+    <button class="primary" id="dAdd">إضافة مستند</button>
+    <p class="muted">المستندات تُحفظ كروابط إلى الملف الأصلي، وكل إضافة تُسجَّل في سجل التدقيق.</p></div>`;
+  $('#cAdd').onclick=async()=>{
+    const t=$('#cType').value.trim(), d=$('#cDesc').value.trim();
+    if(!t||!d) return msg('النوع والوصف مطلوبان','err');
+    const {data,error}=await sb.rpc('fn_submit_complaint',{p_type:t,p_description:d,p_target:$('#cTarget').value.trim()||null});
+    if(error) return msg(error.message,'err');
+    msg('تم تسجيل الشكوى رقم '+(data?.number||'')); viewComplaints();
+  };
+  $('#dAdd').onclick=async()=>{
+    const n=$('#dName').value.trim(), u=$('#dUrl').value.trim();
+    if(!n||!u) return msg('الاسم والرابط مطلوبان','err');
+    const {error}=await sb.rpc('fn_save_document',{p_name:n,p_url:u,p_kind:$('#dKind').value.trim()||null,p_visibility:$('#dVis').value,p_related_table:null,p_related_id:null});
+    if(error) return msg(error.message,'err');
+    msg('تمت إضافة المستند'); viewComplaints();
+  };
+  p.querySelectorAll('.cOpen').forEach(b=>b.onclick=()=>openComplaint(b.dataset.id));
+  p.querySelectorAll('.cAssign').forEach(b=>b.onclick=async()=>{
+    const uid=promptSafe('معرّف المستخدم المسند إليه (من شاشة الحسابات):');
+    if(uid===null) return;
+    const target=(users||[]).find(u=>u.id===uid.trim()||u.email===uid.trim());
+    if(!target) return msg('لم أجد هذا الحساب','err');
+    const {error}=await sb.rpc('fn_assign_complaint',{p_complaint:b.dataset.id,p_user:target.id});
+    if(error) return msg(error.message,'err');
+    msg('تم الإسناد'); viewComplaints();
+  });
+}
+
+async function openComplaint(id){
+  const box=$('#cThread'); box.innerHTML='<div class="muted">جارٍ التحميل…</div>';
+  const {data,error}=await sb.rpc('fn_complaint_thread',{p_complaint:id});
+  if(error){ box.innerHTML='<div class="muted">'+esc(error.message)+'</div>'; return; }
+  box.innerHTML=`<div class="card" style="background:#f6f9fc"><h3>محادثة الشكوى</h3>
+    ${(data||[]).map(m=>`<div style="border-top:1px solid #e6ecf4;padding:6px 0"><b>${esc(m.author)}</b> <span class="muted" style="font-size:12px">${new Date(m.at).toLocaleString('ar-EG')}</span><div>${esc(m.body)}</div></div>`).join('')||'<p class="muted">لا رسائل بعد</p>'}
+    <div style="margin-top:8px"><input id="cReply" placeholder="اكتب ردًا" style="width:70%">
+    <select id="cStatus" style="width:auto"><option value="">بدون تغيير الحالة</option><option value="in_progress">قيد المعالجة</option><option value="resolved">تم حلها</option><option value="rejected">مرفوضة</option><option value="closed">مغلقة</option></select>
+    <button class="primary" id="cSend">إرسال</button></div></div>`;
+  $('#cSend').onclick=async()=>{
+    const body=$('#cReply').value.trim(); if(!body) return msg('نص الرد مطلوب','err');
+    const {error}=await sb.rpc('fn_complaint_reply',{p_complaint:id,p_body:body,p_new_status:$('#cStatus').value||null});
+    if(error) return msg(error.message,'err');
+    msg('تم إرسال الرد'); openComplaint(id);
+  };
 }
 
 async function viewUsers(){
