@@ -206,6 +206,8 @@ function renderShell(){
   if(profile.can_view_results && perms.has('view')) tabs.push(['grades','الدرجات']);
   if(perms.has('settings')) tabs.push(['templates','نماذج الأسئلة']);
   if(perms.has('view')) tabs.push(['moves','التحركات']);
+  if(perms.has('view')) tabs.push(['examiners','المختبرون']);
+  if(perms.has('review')||perms.has('edit')||perms.has('settings')) tabs.push(['committees','اللجان والجدول']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -225,6 +227,8 @@ function route(tab){
   if(tab==='grades') return viewGrades();
   if(tab==='templates') return viewTemplates();
   if(tab==='moves') return viewMoves();
+  if(tab==='examiners') return viewExaminers();
+  if(tab==='committees') return viewCommittees();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1094,6 +1098,134 @@ async function loadDash(){
       '%0Aالطلاب: '+s.students+'%0Aالتحركات: '+s.movements+'%0Aالانتقالات: '+s.transfers+'%0Aساعات العمل: '+s.work_hours;
     window.open('https://wa.me/?text='+t,'_blank');
   };
+}
+
+
+async function viewExaminers(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:list},{data:regs}]=await Promise.all([
+    sb.rpc('fn_examiners_list'),
+    sb.from('regions').select('id,name').order('name')
+  ]);
+  const isAdmin = profile.role_id==='admin';
+  p.innerHTML=`<div class="card"><h2>المختبرون</h2>
+    <table><thead><tr><th>الاسم</th><th>الهاتف</th><th>المنطقة</th><th>التحركات</th><th>حساب الدخول</th><th>إجراء</th></tr></thead><tbody>
+    ${(list||[]).map(e=>`<tr data-ex="${e.id}"><td>${esc(e.name)}</td><td>${esc(e.phone||'—')}</td><td>${esc(e.region||'—')}</td><td>${e.movements}</td>
+      <td>${e.has_login?`<span class="pill ok">${esc(e.email||'مفعل')}</span>`:'<span class="pill warn">لا يوجد</span>'}</td>
+      <td>${(!e.has_login && isAdmin)?`<button class="ghost exAcc" data-id="${e.id}">إنشاء حساب دخول</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا مختبرين</td></tr>'}
+    </tbody></table>
+    <p class="muted">المختبر لا يعدّل التكليفات: جداول الاختبار تُكتب من هذه الشاشة فقط، وهو يسجّل وصوله وانتهاءه لتحركه هو.</p></div>
+    <div class="card"><h2>إضافة مختبر</h2>
+      <div class="grid">
+        <div><label>الاسم</label><input id="exName" placeholder="اسم المختبر"></div>
+        <div><label>الهاتف</label><input id="exPhone" placeholder="01xxxxxxxxx"></div>
+        <div><label>المنطقة</label><select id="exRegion">${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+      </div>
+      <button class="primary" id="exAdd">حفظ</button></div>
+    <div id="exAccBox"></div>`;
+  const add=$('#exAdd');
+  if(add) add.onclick=async()=>{
+    const n=$('#exName').value.trim(); if(!n) return msg('اسم المختبر مطلوب','err');
+    const {error}=await sb.rpc('fn_save_examiner',{p_name:n,p_phone:$('#exPhone').value.trim()||null,p_region:$('#exRegion').value||null});
+    if(error) return msg(error.message,'err');
+    msg('تم إضافة المختبر'); viewExaminers();
+  };
+  p.querySelectorAll('.exAcc').forEach(b=>b.onclick=()=>{
+    const box=$('#exAccBox');
+    box.innerHTML=`<div class="card"><h2>حساب دخول للمختبر</h2>
+      <p class="muted">يُنشأ الحساب بكلمة مرور مؤقتة تعطيها للمختبر. لا يُرسل بريد.</p>
+      <div class="grid">
+        <div><label>البريد</label><input id="accEmail" placeholder="examiner@example.com"></div>
+        <div><label>كلمة المرور المؤقتة</label><input id="accPass" placeholder="8 أحرف على الأقل"></div>
+      </div>
+      <button class="primary" id="accSave">إنشاء الحساب</button></div>`;
+    $('#accSave').onclick=async()=>{
+      const em=$('#accEmail').value.trim(), pw=$('#accPass').value;
+      if(!em||pw.length<8) return msg('البريد مطلوب وكلمة المرور 8 أحرف على الأقل','err');
+      const {error}=await sb.rpc('fn_create_examiner_account',{p_examiner:b.dataset.id,p_email:em,p_password:pw});
+      if(error) return msg('فشل الإنشاء: '+error.message,'err');
+      msg('تم إنشاء حساب المختبر'); viewExaminers();
+    };
+  });
+}
+
+async function viewCommittees(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:coms},{data:regs},{data:hs},{data:exs},{data:cy}]=await Promise.all([
+    sb.rpc('fn_committees_list'),
+    sb.from('regions').select('id,name').order('name'),
+    sb.from('homes').select('id,name').order('name'),
+    sb.rpc('fn_examiners_list'),
+    sb.from('exam_cycles').select('id,name').order('starts_on',{ascending:false})
+  ]);
+  p.innerHTML=`<div class="card"><h2>اللجان</h2>
+    <table><thead><tr><th>اللجنة</th><th>المنطقة</th><th>المقر</th><th>المنسق</th></tr></thead><tbody>
+    ${(coms||[]).map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.region||'—')}</td><td>${esc(c.location||'—')}</td><td>${esc(c.coordinator||'—')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا لجان</td></tr>'}
+    </tbody></table>
+    ${perms.has('settings')||perms.has('manage')?`<div class="grid" style="margin-top:10px">
+      <div><label>اسم اللجنة</label><input id="comName" placeholder="لجنة …"></div>
+      <div><label>المنطقة</label><select id="comRegion">${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+      <div><label>المقر</label><input id="comLoc" placeholder="مكان اللجنة"></div>
+      <div style="align-self:end"><button class="primary" id="comAdd">إضافة لجنة</button></div>
+    </div>`:''}</div>
+    <div class="card"><h2>الجدول الأسبوعي</h2>
+      <div class="grid">
+        <div><label>أسبوع يحتوي هذا اليوم</label>${dateFieldHTML('wkDay',new Date().toISOString().slice(0,10))}</div>
+        <div style="align-self:end"><button class="primary" id="wkLoad">عرض الأسبوع</button></div>
+      </div>
+      <div id="wkList" style="margin-top:10px"></div>
+    </div>
+    <div class="card"><h2>جدولة اختبار</h2>
+      <div class="grid">
+        <div><label>الدورة</label><select id="scCycle">${(cy||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+        <div><label>اللجنة</label><select id="scCom">${(coms||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+        <div><label>الدار</label><select id="scHome">${(hs||[]).map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></div>
+        <div><label>اليوم</label>${dateFieldHTML('scDay',new Date().toISOString().slice(0,10))}</div>
+        <div><label>من (ساعة)</label><input id="scFrom" placeholder="٠٩:٠٠"></div>
+        <div><label>إلى (ساعة)</label><input id="scTo" placeholder="١١:٠٠"></div>
+        <div><label>المختبر</label><select id="scEx">${(exs||[]).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+        <div><label>عدد الطلاب المتوقع</label><input id="scExp" type="number" value="0" min="0"></div>
+      </div>
+      <button class="primary" id="scSave">حفظ في الجدول</button>
+      <p class="muted">المختبر المشغول في نفس الوقت يُرفض تلقائيًا.</p></div>`;
+  attachDateFields(p);
+  const ca=$('#comAdd');
+  if(ca) ca.onclick=async()=>{
+    const n=$('#comName').value.trim(); if(!n) return msg('اسم اللجنة مطلوب','err');
+    const {error}=await sb.rpc('fn_save_committee',{p_name:n,p_region:$('#comRegion').value,p_location:$('#comLoc').value.trim()||null,p_coordinator:null});
+    if(error) return msg(error.message,'err');
+    msg('تمت إضافة اللجنة'); viewCommittees();
+  };
+  $('#wkLoad').onclick=()=>loadWeek();
+  $('#scSave').onclick=async()=>{
+    const d=parseArDate($('[data-df="scDay"] input').value); if(!d) return msg('اليوم مطلوب','err');
+    const f=$('#scFrom').value.trim(), t=$('#scTo').value.trim();
+    if(!f||!t) return msg('من وإلى مطلوبان','err');
+    const start=new Date(d+'T'+toLatin(f).padStart(5,'0')+':00').toISOString();
+    const end=new Date(d+'T'+toLatin(t).padStart(5,'0')+':00').toISOString();
+    const {error}=await sb.rpc('fn_schedule_exam_week',{p_cycle:$('#scCycle').value,p_committee:$('#scCom').value,
+      p_home:$('#scHome').value,p_day:d,p_examiners:[$('#scEx').value],p_start:start,p_end:end,
+      p_expected:parseInt($('#scExp').value||'0',10),p_notes:null});
+    if(error) return msg(error.message,'err');
+    msg('تم الحفظ في الجدول'); loadWeek();
+  };
+  await loadWeek();
+}
+
+async function loadWeek(){
+  const box=$('#wkList'); if(!box) return;
+  const d=parseArDate($('[data-df="wkDay"] input').value)||new Date().toISOString().slice(0,10);
+  const dt=new Date(d+'T00:00:00');
+  const sat=new Date(dt); sat.setDate(dt.getDate() - ((dt.getDay()+1)%7));
+  const ws=sat.toISOString().slice(0,10);
+  const {data,error}=await sb.rpc('fn_week_schedule',{p_week_start:ws});
+  if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+  box.innerHTML=`<p class="muted">أسبوع يبدأ ${ws}</p>
+    <table><thead><tr><th>اليوم</th><th>اللجنة</th><th>الدار</th><th>المنطقة</th><th>المختبرون</th><th>من</th><th>إلى</th><th>متوقع</th></tr></thead><tbody>
+    ${(data||[]).map(s=>`<tr><td>${s.day}</td><td>${esc(s.committee||'—')}</td><td>${esc(s.dar)}</td><td>${esc(s.region||'—')}</td><td>${esc(s.examiners||'—')}</td>
+      <td>${new Date(s.start_time).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</td>
+      <td>${new Date(s.end_time).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</td><td>${s.expected}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا جدول لهذا الأسبوع</td></tr>'}
+    </tbody></table>`;
 }
 
 async function viewUsers(){
