@@ -816,6 +816,9 @@ async function loadGradeSheet(cycleId,homeId){
   const {data:recId,error:rErr}=await sb.rpc('fn_home_record',{p_cycle:cycleId,p_home:homeId});
   if(rErr){ box.innerHTML='<div class="card">تعذر: '+esc(rErr.message)+'</div>'; return; }
   if(!recId){ box.innerHTML='<div class="card">لا يوجد سجل اختبار لهذه الدار في هذه الدورة. حدد الموعد أولًا من تبويب دورات الاختبار.</div>'; return; }
+  let qmap={};
+  const {data:ptpl}=await sb.rpc('fn_sheet_templates',{p_record:recId});
+  (ptpl||[]).forEach(t=>{ qmap[t.level]=Array.isArray(t.questions)?t.questions.length:null; });
   const {data:existing,error:gErr}=await sb.rpc('get_exam_results',{p_record:recId});
   if(gErr){ box.innerHTML='<div class="card">غير مصرح بقراءة الدرجات: '+esc(gErr.message)+'</div>'; return; }
   const {data:st}=await sb.from('students').select('id,full_name,level').eq('home_id',homeId).neq('status','rejected').order('level').order('full_name');
@@ -823,7 +826,7 @@ async function loadGradeSheet(cycleId,homeId){
   const byLvl={};
   (st||[]).forEach(s=>{(byLvl[s.level]=byLvl[s.level]||[]).push(s);});
   const tables=Object.keys(byLvl).map(Number).sort((a,b)=>a-b).map(lvl=>{
-    const q=QCOUNT[lvl]||9;
+    const q=qmap[lvl]||QCOUNT[lvl]||9;
     const head=Array.from({length:q},(_,i)=>`<th>س${i+1}</th>`).join('');
     const rows=byLvl[lvl].map(s=>{
       const ex=have[s.id];
