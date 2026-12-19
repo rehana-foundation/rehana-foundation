@@ -280,9 +280,14 @@ async function viewHome(id){
     </div>`:''}
   </div>
   <div class="card"><h2>الطلاب</h2>
-  <table><thead><tr><th>#</th><th>الاسم</th><th>الرقم القومي</th><th>المستوى</th><th>المطابقة</th></tr></thead><tbody>
-  ${(st||[]).map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.full_name)}</td><td><code>${esc(s.national_id_masked||'')}</code></td><td>${s.level}</td><td>${MATCH[s.match_status]||s.match_status}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا طلاب بعد</td></tr>'}
+  <table><thead><tr><th>#</th><th>الاسم</th><th>الرقم القومي</th><th>المستوى</th><th>المطابقة</th><th>إجراء</th></tr></thead><tbody>
+  ${(st||[]).map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.full_name)}</td><td><code>${esc(s.national_id_masked||'')}</code></td><td>${s.level}</td><td>${MATCH[s.match_status]||s.match_status}</td>
+    <td>${perms.has('edit')?`<button class="ghost" data-edit="${s.id}">تعديل</button>`:''}
+        ${perms.has('delete')?`<button class="danger" data-del="${s.id}">حذف</button>`:''}
+        <button class="ghost" data-hist="${s.id}">السجل</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا طلاب بعد</td></tr>'}
   </tbody></table></div>
+  <div id="histBox"></div>
+  <div class="card"><h2>إصدارات الملف</h2><div id="versions">جارٍ التحميل…</div></div>
   <div id="importResult"></div>`;
   $('#back').onclick=()=>viewHomes();
   sb.from('submissions').select('status,students_count,submitted_at').eq('home_id',id).order('created_at',{ascending:false}).limit(1)
@@ -297,6 +302,10 @@ async function viewHome(id){
   };
   const tpl=$('#tpl'); if(tpl) tpl.onclick=downloadTemplate;
   const imp=$('#doImport'); if(imp) imp.onclick=()=>doImport(id);
+  p.querySelectorAll('button[data-edit]').forEach(b=>b.onclick=()=>editStudent(b.dataset.edit));
+  p.querySelectorAll('button[data-del]').forEach(b=>b.onclick=()=>delStudent(b.dataset.del,id));
+  p.querySelectorAll('button[data-hist]').forEach(b=>b.onclick=()=>showHistory(b.dataset.hist));
+  loadVersions(id);
 }
 
 async function downloadTemplate(){
@@ -338,6 +347,7 @@ async function doImport(homeId){
       level:String(r[col('المستوى')]||'').trim()
     }));
     const {data:res,error} = await sb.rpc('fn_import_students',{p_home:homeId, p_rows:data});
+    if(!error){ await sb.rpc('fn_add_version',{p_home:homeId, p_note:'استيراد Excel — '+(res.accepted||0)+' طالبًا مقبولًا'}); }
     if(error){ out.innerHTML='<div class="card">فشل الاستيراد: '+esc(error.message)+'</div>'; return; }
     out.innerHTML=`<div class="card"><h2>نتيجة الاستيراد</h2>
       <div class="grid">
@@ -383,6 +393,45 @@ async function decide(subId, kind){
   const {data,error}=await sb.rpc('fn_decide_submission',{p_sub:subId, p_decision:kind, p_reason:reason});
   if(error) return msg('فشل القرار: '+error.message,'err');
   msg('تم تسجيل القرار: '+(SUB_AR[data.status]||data.status)); viewReviews();
+}
+
+
+async function editStudent(id){
+  const {data:s}=await sb.from('students').select('*').eq('id',id).single();
+  if(!s) return msg('تعذر تحميل الطالب','err');
+  const name=prompt('الاسم الرباعي:', s.full_name); if(name===null) return;
+  const phone=prompt('رقم الهاتف:', s.phone||''); if(phone===null) return;
+  const lvl=prompt('المستوى (3/5/10/15/20/30):', String(s.level)); if(lvl===null) return;
+  const {error}=await sb.rpc('fn_update_student',{p_student:id, p_name:name, p_phone:phone, p_level:parseInt(lvl,10)});
+  if(error) return msg('فشل التعديل: '+error.message,'err');
+  msg('تم حفظ بيانات الطالب'); viewHome(s.home_id);
+}
+
+async function delStudent(id, homeId){
+  const reason=prompt('سبب الحذف (إلزامي):'); if(!reason) return;
+  const {error}=await sb.rpc('fn_delete_student',{p_student:id, p_reason:reason});
+  if(error) return msg('فشل الحذف: '+error.message,'err');
+  msg('تم حذف الطالب'); viewHome(homeId);
+}
+
+async function showHistory(id){
+  const box=$('#histBox');
+  const {data}=await sb.from('student_level_history').select('*').eq('student_id',id).order('created_at',{ascending:false});
+  box.innerHTML=`<div class="card"><h2>سجل المستويات</h2>
+    <table><thead><tr><th>من</th><th>إلى</th><th>المصدر</th><th>التاريخ</th></tr></thead><tbody>
+    ${(data||[]).map(h=>`<tr><td>${h.from_level??'—'}</td><td>${h.to_level??'—'}</td><td>${esc(h.source||'')}</td><td>${new Date(h.created_at).toLocaleDateString('ar-EG')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا تغييرات مسجلة</td></tr>'}
+    </tbody></table></div>`;
+}
+
+async function loadVersions(homeId){
+  const el=$('#versions'); if(!el) return;
+  const {data:subs}=await sb.from('submissions').select('id').eq('home_id',homeId).order('created_at',{ascending:false}).limit(1);
+  const sub=(subs||[])[0];
+  if(!sub){ el.innerHTML='<p class="muted">لا إصدارات بعد</p>'; return; }
+  const {data:vs}=await sb.from('submission_versions').select('*').eq('submission_id',sub.id).order('created_at',{ascending:false});
+  el.innerHTML=`<table><thead><tr><th>#</th><th>ملاحظة</th><th>التاريخ</th></tr></thead><tbody>
+  ${(vs||[]).map((v,i)=>`<tr><td>${(vs||[]).length-i}</td><td>${esc(v.note||'—')}</td><td>${new Date(v.created_at).toLocaleString('ar-EG')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا إصدارات</td></tr>'}
+  </tbody></table>`;
 }
 
 async function viewUsers(){
