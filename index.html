@@ -140,6 +140,7 @@ function renderShell(){
     return;
   }
   const tabs=[['structure','البنية الإدارية']];
+  if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -153,6 +154,7 @@ function renderShell(){
 
 function route(tab){
   if(tab==='structure') return viewStructure();
+  if(tab==='homes') return viewHomes();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
   if(tab==='about') return viewAbout();
@@ -208,6 +210,135 @@ async function viewStructure(){
     if(error) return msg('فشل الإضافة: '+error.message,'err');
     msg('تمت إضافة المحافظة'); viewStructure();
   };
+}
+
+
+let currentHome=null;
+
+async function viewHomes(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:hs,error},{data:regs},{data:govs},{data:ctrs},{data:vils}] = await Promise.all([
+    sb.from('homes').select('*').order('created_at',{ascending:false}),
+    sb.from('regions').select('*'),
+    sb.from('governorates').select('*'),
+    sb.from('centers').select('*'),
+    sb.from('villages').select('*')
+  ]);
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  const nm=(arr,id)=> (arr||[]).find(x=>x.id===id)?.name||'—';
+  p.innerHTML=`<div class="card"><h2>أصحاب الدور</h2>
+  <table><thead><tr><th>الدار</th><th>صاحب الدار</th><th>القرية</th><th>المنطقة</th><th>الطلاب</th><th>إجراء</th></tr></thead><tbody>
+  ${(hs||[]).map(h=>`<tr><td>${esc(h.name)}</td><td>${esc(h.owner_name)}</td><td>${esc(nm(vils,h.village_id))}</td><td>${esc(nm(regs,h.region_id))}</td><td>${h.students_count}</td><td><button class="ghost" data-home="${h.id}">فتح</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا دور في نطاقك</td></tr>'}
+  </tbody></table></div>
+  ${perms.has('add')?`<div class="card"><h2>إضافة دار</h2>
+    <div class="grid">
+      <div><label>اسم الدار</label><input id="hName"></div>
+      <div><label>اسم صاحب الدار</label><input id="hOwner"></div>
+      <div><label>هاتف صاحب الدار</label><input id="hPhone"></div>
+      <div><label>عدد المعلمين</label><input id="hTeachers" type="number" value="1"></div>
+      <div><label>المحافظة</label><select id="hGov">${(govs||[]).map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select></div>
+      <div><label>المركز</label><select id="hCenter">${(ctrs||[]).map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label>المنطقة</label><select id="hRegion">${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+      <div><label>القرية</label><select id="hVillage">${(vils||[]).map(v=>`<option value="${v.id}">${esc(v.name)}</option>`).join('')}</select></div>
+    </div>
+    <button class="primary" id="hAdd">حفظ الدار</button></div>`:''}`;
+  p.querySelectorAll('button[data-home]').forEach(b=>b.onclick=()=>viewHome(b.dataset.home));
+  const a=$('#hAdd');
+  if(a) a.onclick=async()=>{
+    const body={name:$('#hName').value.trim(), owner_name:$('#hOwner').value.trim(),
+      owner_phone:$('#hPhone').value.trim(), teachers_count:parseInt($('#hTeachers').value||'0',10),
+      governorate_id:$('#hGov').value, center_id:$('#hCenter').value, region_id:$('#hRegion').value, village_id:$('#hVillage').value};
+    if(!body.name||!body.owner_name) return msg('اسم الدار وصاحبها مطلوبان','err');
+    const {error} = await sb.from('homes').insert(body);
+    if(error) return msg('فشل الحفظ: '+error.message,'err');
+    msg('تم حفظ الدار'); viewHomes();
+  };
+}
+
+async function viewHome(id){
+  currentHome=id;
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:h},{data:st,error}] = await Promise.all([
+    sb.from('homes').select('*').eq('id',id).single(),
+    sb.from('students').select('*').eq('home_id',id).order('level').order('full_name')
+  ]);
+  if(error){ p.innerHTML='<div class="card">تعذر التحميل: '+esc(error.message)+'</div>'; return; }
+  const MATCH={matched:'مطابق',not_found:'غير موجود',lower_level:'أقل من السابق',same_level:'نفس المستوى',offline:'لم يُفحص',needs_review:'يحتاج مراجعة',incomplete:'غير مكتمل',wrong_digits:'عدد أرقام خطأ'};
+  p.innerHTML=`
+  <div class="card"><h2>${esc(h.name)}</h2>
+    <p class="muted">صاحب الدار: ${esc(h.owner_name)} — ${esc(h.owner_phone||'')} — عدد الطلاب: ${(st||[]).length}</p>
+    <button class="ghost" id="back">رجوع</button>
+    ${perms.has('add')?`<div style="margin-top:12px">
+      <label>استيراد ملف Excel</label>
+      <input type="file" id="xls" accept=".xlsx,.xls,.csv">
+      <button class="primary" id="doImport">فحص واستيراد</button>
+      <button class="ghost" id="tpl">تحميل النموذج المعتمد</button>
+    </div>`:''}
+  </div>
+  <div class="card"><h2>الطلاب</h2>
+  <table><thead><tr><th>#</th><th>الاسم</th><th>الرقم القومي</th><th>المستوى</th><th>المطابقة</th></tr></thead><tbody>
+  ${(st||[]).map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.full_name)}</td><td><code>${esc(s.national_id_masked||'')}</code></td><td>${s.level}</td><td>${MATCH[s.match_status]||s.match_status}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا طلاب بعد</td></tr>'}
+  </tbody></table></div>
+  <div id="importResult"></div>`;
+  $('#back').onclick=()=>viewHomes();
+  const tpl=$('#tpl'); if(tpl) tpl.onclick=downloadTemplate;
+  const imp=$('#doImport'); if(imp) imp.onclick=()=>doImport(id);
+}
+
+async function downloadTemplate(){
+  const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['م','اسم الطالب','الرقم القومي','رقم الهاتف','المستوى'],
+    [1,'اسم رباعي تجريبي','30000000000000','01000000000',3]
+  ]);
+  XLSX.utils.book_append_sheet(wb, ws, 'بيانات الطلاب');
+  XLSX.writeFile(wb, 'نموذج-بيانات-الطلاب.xlsx');
+}
+
+async function doImport(homeId){
+  const f=$('#xls').files[0];
+  if(!f) return msg('اختر ملفًا أولًا','err');
+  const out=$('#importResult'); out.innerHTML='<div class="card">جارٍ الفحص…</div>';
+  try{
+    const XLSX = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
+    const REQ=['اسم الطالب','الرقم القومي','المستوى'];
+    let hi=-1;
+    for(let i=0;i<Math.min(rows.length,10);i++){
+      const cells=(rows[i]||[]).map(c=>String(c).trim());
+      if(REQ.every(r=>cells.includes(r))){ hi=i; break; }
+    }
+    if(hi<0){
+      out.innerHTML='<div class="card"><h2>الملف مرفوض</h2><p>عذرًا، ملف Excel المرفوع غير مطابق للنموذج المعتمد من مؤسسة ريحانة. يرجى استخدام النموذج الرسمي وإعادة المحاولة.</p></div>';
+      return;
+    }
+    const head=(rows[hi]||[]).map(c=>String(c).trim());
+    const col=n=>head.indexOf(n);
+    const data=rows.slice(hi+1).filter(r=>r.some(c=>String(c).trim()!=='')).map(r=>({
+      full_name:String(r[col('اسم الطالب')]||'').trim(),
+      national_id:String(r[col('الرقم القومي')]||'').trim(),
+      phone:String(r[col('رقم الهاتف')]||'').trim(),
+      level:String(r[col('المستوى')]||'').trim()
+    }));
+    const {data:res,error} = await sb.rpc('fn_import_students',{p_home:homeId, p_rows:data});
+    if(error){ out.innerHTML='<div class="card">فشل الاستيراد: '+esc(error.message)+'</div>'; return; }
+    out.innerHTML=`<div class="card"><h2>نتيجة الاستيراد</h2>
+      <div class="grid">
+        <div><div class="muted">مقبول</div><div>${res.accepted}</div></div>
+        <div><div class="muted">مرفوض</div><div>${res.rejected}</div></div>
+        <div><div class="muted">مطابق لقاعدة سابقة</div><div>${res.matched}</div></div>
+      </div>
+      ${(res.errors&&res.errors.length)?`<table style="margin-top:10px"><thead><tr><th>الرقم القومي</th><th>الاسم</th><th>السبب</th></tr></thead><tbody>
+      ${res.errors.map(e=>`<tr><td><code>${esc(e.national_id||'')}</code></td><td>${esc(e.name||'')}</td><td>${esc(e.reason||'')}</td></tr>`).join('')}
+      </tbody></table>`:''}
+    </div>`;
+    setTimeout(()=>viewHome(homeId), 4000);
+  }catch(e){
+    out.innerHTML='<div class="card">تعذر قراءة الملف: '+esc(e.message)+'</div>';
+  }
 }
 
 async function viewUsers(){
