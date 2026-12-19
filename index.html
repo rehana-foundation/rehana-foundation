@@ -141,7 +141,7 @@ function renderShell(){
   }
   const tabs=[['structure','البنية الإدارية']];
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
-  if(perms.has('view')) tabs.push(['audit','سجل التدريب']);
+  if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
   $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
