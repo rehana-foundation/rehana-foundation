@@ -399,19 +399,37 @@ async function decide(subId, kind){
 async function editStudent(id){
   const {data:s}=await sb.from('students').select('*').eq('id',id).single();
   if(!s) return msg('تعذر تحميل الطالب','err');
-  const name=prompt('الاسم الرباعي:', s.full_name); if(name===null) return;
-  const phone=prompt('رقم الهاتف:', s.phone||''); if(phone===null) return;
-  const lvl=prompt('المستوى (3/5/10/15/20/30):', String(s.level)); if(lvl===null) return;
-  const {error}=await sb.rpc('fn_update_student',{p_student:id, p_name:name, p_phone:phone, p_level:parseInt(lvl,10)});
-  if(error) return msg('فشل التعديل: '+error.message,'err');
-  msg('تم حفظ بيانات الطالب'); viewHome(s.home_id);
+  const box=$('#histBox');
+  box.innerHTML=`<div class="card"><h2>تعديل بيانات الطالب</h2>
+    <div class="grid">
+      <div><label>الاسم الرباعي</label><input id="eName" value="${esc(s.full_name)}"></div>
+      <div><label>رقم الهاتف</label><input id="ePhone" value="${esc(s.phone||'')}"></div>
+      <div><label>المستوى</label><select id="eLevel">${[3,5,10,15,20,30].map(l=>`<option value="${l}" ${l===s.level?'selected':''}>${l}</option>`).join('')}</select></div>
+    </div>
+    <button class="primary" id="eSave">حفظ</button>
+    <button class="ghost" id="eCancel" style="margin-right:8px">إلغاء</button></div>`;
+  $('#eCancel').onclick=()=>{box.innerHTML='';};
+  $('#eSave').onclick=async()=>{
+    const {error}=await sb.rpc('fn_update_student',{p_student:id, p_name:$('#eName').value, p_phone:$('#ePhone').value, p_level:parseInt($('#eLevel').value,10)});
+    if(error) return msg('فشل التعديل: '+error.message,'err');
+    msg('تم حفظ بيانات الطالب'); viewHome(s.home_id);
+  };
 }
 
 async function delStudent(id, homeId){
-  const reason=prompt('سبب الحذف (إلزامي):'); if(!reason) return;
-  const {error}=await sb.rpc('fn_delete_student',{p_student:id, p_reason:reason});
-  if(error) return msg('فشل الحذف: '+error.message,'err');
-  msg('تم حذف الطالب'); viewHome(homeId);
+  const box=$('#histBox');
+  box.innerHTML=`<div class="card"><h2>حذف طالب</h2>
+    <label>سبب الحذف (إلزامي)</label><input id="dReason" placeholder="مثال: مسجل في دار أخرى">
+    <button class="danger" id="dGo" style="margin-top:10px">تأكيد الحذف</button>
+    <button class="ghost" id="dCancel" style="margin-right:8px">إلغاء</button></div>`;
+  $('#dCancel').onclick=()=>{box.innerHTML='';};
+  $('#dGo').onclick=async()=>{
+    const r=$('#dReason').value.trim();
+    if(!r) return msg('السبب مطلوب','err');
+    const {error}=await sb.rpc('fn_delete_student',{p_student:id, p_reason:r});
+    if(error) return msg('فشل الحذف: '+error.message,'err');
+    msg('تم حذف الطالب'); viewHome(homeId);
+  };
 }
 
 async function showHistory(id){
