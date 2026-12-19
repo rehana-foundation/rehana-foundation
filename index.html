@@ -208,6 +208,7 @@ function renderShell(){
   if(perms.has('view')) tabs.push(['moves','التحركات']);
   if(perms.has('view')) tabs.push(['examiners','المختبرون']);
   if(perms.has('review')||perms.has('edit')||perms.has('settings')) tabs.push(['committees','اللجان والجدول']);
+  if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['expenses','المصروفات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -229,6 +230,7 @@ function route(tab){
   if(tab==='moves') return viewMoves();
   if(tab==='examiners') return viewExaminers();
   if(tab==='committees') return viewCommittees();
+  if(tab==='expenses') return viewExpenses();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1226,6 +1228,93 @@ async function loadWeek(){
       <td>${new Date(s.start_time).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</td>
       <td>${new Date(s.end_time).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</td><td>${s.expected}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا جدول لهذا الأسبوع</td></tr>'}
     </tbody></table>`;
+}
+
+
+async function viewExpenses(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const [{data:regs},{data:sum}]=await Promise.all([
+    sb.from('regions').select('id,name').order('name'),
+    sb.rpc('fn_expense_summary')
+  ]);
+  p.innerHTML=`<div class="grid" id="expSum"></div>
+    <div class="card"><h2>المصروفات</h2>
+      <div class="grid">
+        <div><label>من تاريخ</label>${dateFieldHTML('expFrom',new Date(Date.now()-90*864e5).toISOString().slice(0,10))}</div>
+        <div><label>إلى تاريخ</label>${dateFieldHTML('expTo',new Date().toISOString().slice(0,10))}</div>
+        <div style="align-self:end"><button class="primary" id="expLoad">عرض</button></div>
+      </div>
+      <div id="expList" style="margin-top:10px"></div>
+    </div>
+    <div class="card"><h2>تسجيل مصروف</h2>
+      <div class="grid">
+        <div><label>النوع</label><input id="expType" placeholder="انتقال / مستلزمات / أخرى"></div>
+        <div><label>المبلغ</label><input id="expAmount" type="number" min="1" step="0.5"></div>
+        <div><label>السبب</label><input id="expReason" placeholder="سبب المصروف"></div>
+        <div><label>المنطقة</label><select id="expRegion">${(regs||[]).map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></div>
+      </div>
+      <button class="primary" id="expAdd">حفظ</button>
+      <p class="muted">من يسجّل المصروف لا يعتمده؛ الاعتماد لشخص آخر. تعديل المبلغ عند الاعتماد يحتاج سببًا مكتوبًا.</p>
+    </div>`;
+  attachDateFields(p);
+  renderSum(sum);
+  $('#expLoad').onclick=()=>loadExpenses();
+  $('#expAdd').onclick=async()=>{
+    const t=$('#expType').value.trim(), a=parseFloat($('#expAmount').value||'0'), r=$('#expReason').value.trim();
+    if(!t||!a||!r) return msg('النوع والمبلغ والسبب مطلوبة','err');
+    const {error}=await sb.rpc('fn_save_expense',{p_type:t,p_amount:a,p_reason:r,p_scope_level:'region',
+      p_scope_id:$('#expRegion').value,p_cycle_month:new Date().toISOString().slice(0,7),p_movement:null});
+    if(error) return msg(error.message,'err');
+    msg('تم تسجيل المصروف'); viewExpenses();
+  };
+  await loadExpenses();
+}
+
+function renderSum(s){
+  const box=$('#expSum'); if(!box||!s) return;
+  box.innerHTML=[['بانتظار الاعتماد',s.pending_total+' ('+s.pending_count+')'],['معتمد',s.approved_total],['مرفوض',s.rejected_total]]
+    .map(([l,v])=>`<div class="card" style="text-align:center"><div class="muted">${l}</div><div style="font-size:22px;font-weight:700;color:var(--navy)">${v}</div></div>`).join('');
+}
+
+async function loadExpenses(){
+  const box=$('#expList'); if(!box) return;
+  const f=parseArDate($('[data-df="expFrom"] input').value), t=parseArDate($('[data-df="expTo"] input').value);
+  const {data,error}=await sb.rpc('fn_expenses_list',{p_from:f,p_to:t});
+  if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+  const ST={recorded:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض',under_review:'قيد المراجعة',needs_edit:'يحتاج تعديلًا'};
+  box.innerHTML=`<table><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>المنطقة</th><th>سجّله</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody>
+  ${(data||[]).map(x=>`<tr data-exp="${x.id}"><td>${x.day}</td><td>${esc(x.type)}</td><td>${x.amount}</td><td>${esc(x.reason)}</td>
+    <td>${esc(x.region)}</td><td>${esc(x.created_by)}</td><td>${ST[x.status]||x.status}${x.last_note?' — '+esc(x.last_note):''}</td>
+    <td style="white-space:nowrap">${(perms.has('approve') && x.status==='recorded')?`<button class="primary expDec" data-id="${x.id}" data-ok="1" style="padding:5px 9px">اعتماد</button> <button class="ghost expDec" data-id="${x.id}" data-ok="0" style="padding:5px 9px">رفض</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا مصروفات</td></tr>'}
+  </tbody></table>`;
+  box.querySelectorAll('.expDec').forEach(b=>b.onclick=async()=>{
+    const ok=b.dataset.ok==='1';
+    const note=promptSafe('ملاحظة الاعتماد (مطلوبة إذا عدّلت المبلغ):');
+    if(note===null) return;
+    const newAmt=promptSafe('المبلغ المعتمد (اتركه فارغًا للإبقاء على المبلغ):');
+    if(newAmt===null) return;
+    const args={p_expense:b.dataset.id,p_approve:ok,p_note:note||null,
+      p_new_amount:(newAmt&&newAmt.trim())?parseFloat(newAmt):null};
+    const {error}=await sb.rpc('fn_decide_expense',args);
+    if(error) return msg(error.message,'err');
+    msg(ok?'تم اعتماد المصروف':'تم رفض المصروف');
+    const {data:sum}=await sb.rpc('fn_expense_summary'); renderSum(sum);
+    loadExpenses();
+  });
+}
+function promptSafe(label){
+  // المتصفح السحابي يمنع prompt؛ نستخدم حقلًا عائمًا
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:99';
+  wrap.innerHTML=`<div style="background:#fff;border-radius:12px;padding:16px;min-width:280px"><div style="margin-bottom:8px">${label}</div>
+    <input id="psInput" style="width:100%;padding:8px;border:1px solid #dce3ec;border-radius:8px;font-family:inherit">
+    <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="psCancel">إلغاء</button><button class="primary" id="psOk">موافق</button></div></div>`;
+  document.body.appendChild(wrap);
+  return new Promise(res=>{
+    wrap.querySelector('#psCancel').onclick=()=>{wrap.remove();res(null);};
+    wrap.querySelector('#psOk').onclick=()=>{const v=wrap.querySelector('#psInput').value;wrap.remove();res(v);};
+    wrap.querySelector('#psInput').focus();
+  });
 }
 
 async function viewUsers(){
