@@ -1289,9 +1289,9 @@ async function loadExpenses(){
   </tbody></table>`;
   box.querySelectorAll('.expDec').forEach(b=>b.onclick=async()=>{
     const ok=b.dataset.ok==='1';
-    const note=promptSafe('ملاحظة الاعتماد (مطلوبة إذا عدّلت المبلغ):');
+    const note=await promptSafe('ملاحظة الاعتماد (مطلوبة إذا عدّلت المبلغ):');
     if(note===null) return;
-    const newAmt=promptSafe('المبلغ المعتمد (اتركه فارغًا للإبقاء على المبلغ):');
+    const newAmt=await promptSafe('المبلغ المعتمد (اتركه فارغًا للإبقاء على المبلغ):');
     if(newAmt===null) return;
     const args={p_expense:b.dataset.id,p_approve:ok,p_note:note||null,
       p_new_amount:(newAmt&&newAmt.trim())?parseFloat(newAmt):null};
