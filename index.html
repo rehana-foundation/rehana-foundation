@@ -210,6 +210,7 @@ function renderShell(){
   if(perms.has('review')||perms.has('edit')||perms.has('settings')) tabs.push(['committees','اللجان والجدول']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['expenses','المصروفات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['indicators','المؤشرات']);
+  if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['search','البحث والتقارير']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -233,6 +234,7 @@ function route(tab){
   if(tab==='committees') return viewCommittees();
   if(tab==='expenses') return viewExpenses();
   if(tab==='indicators') return viewIndicators();
+  if(tab==='search') return viewSearch();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1354,6 +1356,38 @@ async function loadIndicators(){
   else rgBox.innerHTML=`<table><thead><tr><th>المنطقة</th><th>الدور</th><th>الطلاب</th><th>ملفات مقبولة</th><th>ملفات مرفوضة</th><th>اختبارات معتمدة</th><th>تحركات</th><th>مصروفات معتمدة</th></tr></thead><tbody>
     ${(rg||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${x.dars}</td><td>${x.students}</td><td>${x.accepted_files}</td><td>${x.rejected_files}</td><td>${x.exams_done}</td><td>${x.movements}</td><td>${x.expenses}</td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا بيانات</td></tr>'}
     </tbody></table>`;
+}
+
+
+async function viewSearch(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  p.innerHTML=`<div class="card"><h2>البحث</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="qBox" placeholder="اسم دار أو صاحب دار أو طالب أو مختبر" style="flex:1;min-width:220px">
+      <button class="primary" id="qGo">بحث</button>
+    </div>
+    <div id="qOut" style="margin-top:10px"></div></div>
+    <div class="card"><h2>تقرير: الطلاب حسب المستوى</h2><div id="r1"></div></div>
+    <div class="card"><h2>تقرير: الملفات حسب الحالة</h2><div id="r2"></div></div>`;
+  $('#qGo').onclick=()=>runSearch();
+  $('#qBox').onkeydown=e=>{ if(e.key==='Enter') runSearch(); };
+  const [{data:a},{data:b}]=await Promise.all([sb.rpc('fn_report_students_by_level'),sb.rpc('fn_report_submissions')]);
+  const ST={draft:'مسودة',submitted:'مرسل',under_review:'قيد المراجعة',accepted:'مقبول',rejected:'مرفوض',returned_for_edit:'أعيد للتعديل'};
+  $('#r1').innerHTML=`<table><thead><tr><th>المنطقة</th><th>المستوى</th><th>الطلاب</th></tr></thead><tbody>
+    ${(a||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${x.level}</td><td>${x.students}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا بيانات</td></tr>'}</tbody></table>`;
+  $('#r2').innerHTML=`<table><thead><tr><th>المنطقة</th><th>الحالة</th><th>عدد الملفات</th></tr></thead><tbody>
+    ${(b||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${ST[x.status]||x.status}</td><td>${x.files}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا بيانات</td></tr>'}</tbody></table>`;
+}
+
+async function runSearch(){
+  const out=$('#qOut'); const q=$('#qBox').value.trim();
+  if(!q) return msg('اكتب كلمة للبحث','err');
+  out.innerHTML='<div class="muted">جارٍ البحث…</div>';
+  const {data,error}=await sb.rpc('fn_search',{p_q:q});
+  if(error){ out.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+  out.innerHTML=`<table><thead><tr><th>النوع</th><th>الاسم</th><th>تفصيل</th></tr></thead><tbody>
+    ${(data||[]).map(x=>`<tr><td>${esc(x.kind)}</td><td>${esc(x.label)}</td><td class="muted">${esc(x.detail||'')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا نتائج داخل نطاقك</td></tr>'}
+  </tbody></table><p class="muted">النتائج مقصورة على نطاقك فقط.</p>`;
 }
 
 async function viewUsers(){
