@@ -214,6 +214,7 @@ function renderShell(){
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['indicators','المؤشرات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['search','البحث والتقارير']);
   if(perms.has('view')) tabs.push(['complaints','الشكاوى والمستندات']);
+  if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['assistant','المساعد']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -239,6 +240,7 @@ function route(tab){
   if(tab==='indicators') return viewIndicators();
   if(tab==='search') return viewSearch();
   if(tab==='complaints') return viewComplaints();
+  if(tab==='assistant') return viewAssistant();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -1496,6 +1498,30 @@ async function openComplaint(id){
     if(error) return msg(error.message,'err');
     msg('تم إرسال الرد'); openComplaint(id);
   };
+}
+
+
+async function viewAssistant(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  p.innerHTML=`<div class="card"><h2>المساعد</h2>
+    <p class="muted">مساعد قواعدي يعمل داخل النظام فقط، بلا خدمة خارجية وبلا تكلفة. يجيب بالعدّ والإحصاء من البيانات التي يسمح لك نطاقك برؤيتها، ويرفض ما لا يملك صلاحيته.</p>
+    <p class="muted">يستطيع: عدد الطلاب، عدد الدور، الملفات بانتظار المراجعة، الدور المؤهلة، المصروفات المعلّقة، عدد التحركات، عدد المختبرين. لا يستطيع: فتح الدرجات، أو تقييم الأشخاص، أو الإجابة عن أي شيء خارج نطاقك.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <input id="asQ" placeholder="مثال: كم عدد الطلاب؟" style="flex:1;min-width:240px">
+      <button class="primary" id="asGo">اسأل</button>
+    </div>
+    <div id="asOut" style="margin-top:12px"></div>
+  </div>`;
+  const ask=async()=>{
+    const q=$('#asQ').value.trim(); if(!q) return msg('اكتب سؤالك','err');
+    const {data,error}=await sb.rpc('fn_assistant',{p_q:q});
+    if(error){ $('#asOut').innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+    $('#asOut').innerHTML=`<div class="card" style="background:${data.ok?'#f2f8f4':'#fdf6e9'}">
+      <div style="font-size:16px">${esc(data.answer)}</div>
+      <div class="muted" style="margin-top:6px;font-size:12px">المصدر: ${esc(data.basis||'')}</div></div>`;
+  };
+  $('#asGo').onclick=ask;
+  $('#asQ').onkeydown=e=>{ if(e.key==='Enter') ask(); };
 }
 
 async function viewUsers(){
