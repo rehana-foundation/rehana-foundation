@@ -56,6 +56,7 @@ code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block}
   #sheet .grid{width:100%;border-collapse:collapse;font-size:8pt}
   #sheet .grid th,#sheet .grid td{border:0.8px solid #000;padding:3px 2px;text-align:center}
   #sheet .grid th{background:#e8edf4;font-weight:700}
+  #sheet .grid tr.mx th{background:#f4f7fb;font-weight:600;font-size:7.5pt}
   #sheet .grid td.name{text-align:right;padding-right:4px}
   #sheet .foot{margin-top:6px;display:flex;justify-content:space-between;font-size:8.5pt}
   #sheet .foot div{border-top:1px dotted #000;padding-top:3px;width:45%}
@@ -728,11 +729,11 @@ async function printSheet(homeId){
   const {data:h}=await sb.from('homes').select('*').eq('id',homeId).single();
   const {data:st}=await sb.from('students').select('*').eq('home_id',homeId).neq('status','rejected').order('level').order('full_name');
   if(!h||!st||!st.length) return msg('لا طلاب لطباعة كشف','err');
-  let pinned={};
+  let pinned={}, tpl={};
   const {data:lastRec}=await sb.from('exam_records').select('id').eq('home_id',homeId).order('created_at',{ascending:false}).limit(1);
   if(lastRec && lastRec[0]){
     const {data:pt}=await sb.rpc('fn_sheet_templates',{p_record:lastRec[0].id});
-    (pt||[]).forEach(t=>{ pinned[t.level]=Array.isArray(t.questions)?t.questions.length:null; });
+    (pt||[]).forEach(t=>{ pinned[t.level]=Array.isArray(t.questions)?t.questions.length:null; tpl[t.level]=t; });
   }
   const {data:govs}=await sb.from('governorates').select('id,name');
   const {data:ctrs}=await sb.from('centers').select('id,name');
@@ -752,6 +753,8 @@ async function printSheet(homeId){
   const html=pages.map(pg=>{
     const q=pinned[pg.level]||QCOUNT[pg.level]||9;
     const head=Array.from({length:q},(_,i)=>`<th>س${i+1}</th>`).join('');
+    const tmax=(tpl[pg.level]&&Array.isArray(tpl[pg.level].questions))?tpl[pg.level].questions.map(x=>x&&x.max!=null?x.max:''):null;
+    const maxRow=tmax?`<tr class="mx"><th colspan="3">الدرجة القصوى</th>${tmax.slice(0,q).map(m=>`<th>${m}</th>`).join('')}<th>${tpl[pg.level].tajweed_max??''}</th><th>${tpl[pg.level].total_max??''}</th><th></th></tr>`:'';
     const rows=pg.students.map((s,i)=>`<tr><td>${i+1}</td><td class="name">${esc(s.full_name)}</td><td>${s.level}</td>${'<td></td>'.repeat(q)}<td></td><td></td><td></td></tr>`).join('');
     return `<div class="page">
       <div class="hdr"><h1>مؤسسة ريحانة — كشف اختبار</h1>
@@ -761,7 +764,7 @@ async function printSheet(homeId){
         <tr><td>اسم الدار: <b>${esc(h.name)}</b></td><td>تاريخ الاختبار: <b>${today}</b></td><td>المستوى: <b>${LEVEL_AR[pg.level]||pg.level}</b></td></tr>
       </table></div>
       <table class="grid"><thead><tr><th style="width:5%">م</th><th style="width:30%">الاسم الرباعي</th><th style="width:7%">المستوى</th>${head}<th style="width:7%">التجويد</th><th style="width:8%">المجموع</th><th style="width:9%">ملاحظات</th></tr></thead>
-      <tbody>${rows}</tbody></table>
+      <tbody>${maxRow}${rows}</tbody></table>
       <div class="foot"><div>توقيع المختبر: ..............................</div><div>تاريخ التحرير: ..............................</div></div>
       <div class="pgnum">صفحة ${pages.indexOf(pg)+1} من ${pages.length}</div>
     </div>`;
