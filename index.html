@@ -529,8 +529,8 @@ async function showEligibility(cycleId){
   const {data:rows}=await sb.rpc('fn_eligibility_list',{p_cycle:cycleId});
   const ST={not_tested:'لم تختبر',eligible:'مؤهلة',not_due:'لم يحن الموعد',scheduling:'قيد تحديد موعد',scheduled:'تم تحديده',tested:'تم الاختبار',approved:'تم اعتماد الاختبار',postponed:'مؤجلة',late:'متأخرة'};
   box.innerHTML=`<div class="card"><h2>الأهلية (${r.homes} دار)</h2>
-  <table><thead><tr><th>الدار</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th></tr></thead><tbody>
-  ${(rows||[]).map(x=>`<tr><td>${esc(x.home_name)}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا بيانات</td></tr>'}
+  <table><thead><tr><th>الدار</th><th>الطلاب</th><th>آخر اختبار</th><th>الموعد المتوقع</th><th>الحالة</th><th>السبب</th></tr></thead><tbody>
+  ${(rows||[]).map(x=>`<tr><td>${esc(x.home_name)}</td><td>${x.students}</td><td>${x.last_exam_date||'—'}</td><td>${x.due_date||'—'}</td><td>${ST[x.status]||x.status}</td><td class="muted">${esc(x.reason||'—')}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا بيانات</td></tr>'}
   </tbody></table></div>`;
 }
 
