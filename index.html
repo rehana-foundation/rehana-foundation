@@ -1368,15 +1368,20 @@ async function viewSearch(){
     </div>
     <div id="qOut" style="margin-top:10px"></div></div>
     <div class="card"><h2>تقرير: الطلاب حسب المستوى</h2><div id="r1"></div></div>
-    <div class="card"><h2>تقرير: الملفات حسب الحالة</h2><div id="r2"></div></div>`;
+    <div class="card"><h2>تقرير: الملفات حسب الحالة</h2><div id="r2"></div></div>
+    <div class="card"><h2>الأرشيف — الدور</h2>
+      <p class="muted">سجل قراءة فقط. لا يُحذف سجل قديم، وتعديلات الدرجات والنتائج تبقى في سجل التدقيق.</p>
+      <div id="arch"></div></div>`;
   $('#qGo').onclick=()=>runSearch();
   $('#qBox').onkeydown=e=>{ if(e.key==='Enter') runSearch(); };
-  const [{data:a},{data:b}]=await Promise.all([sb.rpc('fn_report_students_by_level'),sb.rpc('fn_report_submissions')]);
+  const [{data:a},{data:b},{data:c}]=await Promise.all([sb.rpc('fn_report_students_by_level'),sb.rpc('fn_report_submissions'),sb.rpc('fn_archive_cycles')]);
   const ST={draft:'مسودة',submitted:'مرسل',under_review:'قيد المراجعة',accepted:'مقبول',rejected:'مرفوض',returned_for_edit:'أعيد للتعديل'};
   $('#r1').innerHTML=`<table><thead><tr><th>المنطقة</th><th>المستوى</th><th>الطلاب</th></tr></thead><tbody>
     ${(a||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${x.level}</td><td>${x.students}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا بيانات</td></tr>'}</tbody></table>`;
   $('#r2').innerHTML=`<table><thead><tr><th>المنطقة</th><th>الحالة</th><th>عدد الملفات</th></tr></thead><tbody>
     ${(b||[]).map(x=>`<tr><td>${esc(x.region)}</td><td>${ST[x.status]||x.status}</td><td>${x.files}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا بيانات</td></tr>'}</tbody></table>`;
+  $('#arch').innerHTML=`<table><thead><tr><th>الدورة</th><th>البداية</th><th>المدة</th><th>دور اختبرت</th><th>طلاب</th><th>نتائج معتمدة</th><th>آخر اختبار</th></tr></thead><tbody>
+    ${(c||[]).map(x=>`<tr><td>${esc(x.cycle)}</td><td>${x.starts_on}</td><td>${x.months}</td><td>${x.dars_tested}</td><td>${x.students_tested}</td><td>${x.approved_records}</td><td>${x.last_exam||'—'}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا دور</td></tr>'}</tbody></table>`;
 }
 
 async function runSearch(){
