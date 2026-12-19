@@ -205,6 +205,7 @@ function renderShell(){
   if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
   if(profile.can_view_results && perms.has('view')) tabs.push(['grades','الدرجات']);
   if(perms.has('settings')) tabs.push(['templates','نماذج الأسئلة']);
+  if(perms.has('view')) tabs.push(['moves','التحركات']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
@@ -223,6 +224,7 @@ function route(tab){
   if(tab==='cycles') return viewCycles();
   if(tab==='grades') return viewGrades();
   if(tab==='templates') return viewTemplates();
+  if(tab==='moves') return viewMoves();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
   if(tab==='audit') return viewAudit();
@@ -901,6 +903,199 @@ async function viewTemplates(){
     msg('تم إنشاء نسخة جديدة من النموذج'); viewTemplates();
   };
 }
+
+// ===== التحركات: وصلت الدار / انتهيت + موقع + طابور دون اتصال =====
+const QKEY='rehana_queue_v1';
+const qGet=()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]');}catch(e){return [];}};
+const qSet=q=>localStorage.setItem(QKEY,JSON.stringify(q));
+function qPush(item){const q=qGet();q.push(item);qSet(q);updateNetPill();}
+async function qFlush(){
+  const q=qGet(); if(!q.length) return 0;
+  const left=[]; let done=0;
+  for(const it of q){
+    const {error}=await sb.rpc(it.fn,it.args);
+    if(error){ left.push(it); } else { done++; }
+  }
+  qSet(left); updateNetPill(); return done;
+}
+function updateNetPill(){
+  const n=qGet().length;
+  const el=document.querySelector('#netPill');
+  if(el){ el.textContent = n? ('بانتظار المزامنة: '+n) : (navigator.onLine?'متصل':'دون اتصال'); el.className='pill '+(n?'warn':(navigator.onLine?'ok':'')); }
+}
+window.addEventListener('online',()=>{ qFlush().then(n=>{ if(n) msg('تمت مزامنة '+n+' حركة'); }); });
+function getPosition(){
+  return new Promise(res=>{
+    if(!navigator.geolocation) return res({ok:false, reason:'المتصفح لا يدعم تحديد الموقع'});
+    navigator.geolocation.getCurrentPosition(
+      p=>res({ok:true, lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy}),
+      e=>res({ok:false, reason:e.code===1?'تم رفض إذن الموقع':'تعذر الحصول على الموقع'}),
+      {enableHighAccuracy:true, timeout:12000, maximumAge:0});
+  });
+}
+
+async function viewMoves(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const today=new Date().toISOString().slice(0,10);
+  const from=new Date(Date.now()-14*864e5).toISOString().slice(0,10);
+  const [{data:hs},{data:exs}]=await Promise.all([
+    sb.from('homes').select('id,name').order('name'),
+    sb.rpc('fn_examiners_list')
+  ]);
+  p.innerHTML=`<div class="card">
+    <h2>التحركات</h2>
+    <div class="grid">
+      <div><label>من تاريخ</label>${dateFieldHTML('mvFrom',from)}</div>
+      <div><label>إلى تاريخ</label>${dateFieldHTML('mvTo',today)}</div>
+      <div style="align-self:end"><button class="primary" id="mvLoad">عرض</button></div>
+      <div style="align-self:end"><span id="netPill" class="pill"></span></div>
+    </div>
+    <div id="mvList" style="margin-top:12px"></div>
+  </div>
+  <div class="card"><h2>تسجيل تحرك</h2>
+    <div class="grid">
+      <div><label>الدار</label><select id="mvHome">${(hs||[]).map(h=>`<option value="${h.id}">${esc(h.name)}</option>`).join('')}</select></div>
+      <div><label>المختبر</label><select id="mvEx">${(exs||[]).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+      <div><label>التاريخ</label>${dateFieldHTML('mvDate',today)}</div>
+      <div><label>من</label><input id="mvFromT" placeholder="٠٩:٠٠"></div>
+      <div><label>إلى</label><input id="mvToT" placeholder="١٠:٣٠"></div>
+      <div><label>عدد الطلاب الذين اختبرهم</label><input id="mvSt" type="number" value="0" min="0"></div>
+      <div><label>قيمة الانتقال</label><input id="mvFee" type="number" value="0" min="0" step="0.5"></div>
+      <div><label>مكان الدار</label><input id="mvPlace" placeholder="القرية - الشارع"></div>
+      <div><label>ملاحظات</label><input id="mvNotes"></div>
+    </div>
+    <button class="primary" id="mvSave">حفظ التحرك</button>
+    ${perms.has('settings')?`<button class="ghost" id="mvCalBtn" style="margin-right:8px">تقويم العمل</button>`:''}
+  </div>
+  <div id="mvCal"></div>
+  <div class="card"><h2>لوحة المختبر الشهرية</h2>
+    <div class="grid">
+      <div><label>المختبر</label><select id="dashEx">${(exs||[]).map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></div>
+      <div><label>تاريخ داخل الشهر</label>${dateFieldHTML('dashDate',today)}</div>
+      <div style="align-self:end"><button class="primary" id="dashGo">عرض اللوحة</button></div>
+    </div>
+    <div id="dashBox" style="margin-top:12px"></div>
+  </div>`;
+  attachDateFields(p);
+  updateNetPill();
+  $('#mvLoad').onclick=()=>loadMoves();
+  $('#mvSave').onclick=async()=>{
+    const d=parseArDate($('[data-df="mvDate"] input').value);
+    if(!d) return msg('التاريخ مطلوب بصيغة ٢٠٢٦-١٢-٢٠','err');
+    if(!$('#mvEx').value) return msg('اختر المختبر','err');
+    const args={p_home:$('#mvHome').value,p_examiner:$('#mvEx').value,p_date:d,
+      p_from:$('#mvFromT').value.trim()||null,p_to:$('#mvToT').value.trim()||null,
+      p_students:parseInt($('#mvSt').value||'0',10),p_fee:parseFloat($('#mvFee').value||'0'),
+      p_place:$('#mvPlace').value.trim()||null,p_notes:$('#mvNotes').value.trim()||null};
+    if(!navigator.onLine){ qPush({fn:'fn_save_movement',args}); msg('دون اتصال: حُفظ التحرك في الطابور','warn'); return; }
+    const {error}=await sb.rpc('fn_save_movement',args);
+    if(error){ qPush({fn:'fn_save_movement',args}); return msg('تعذر الحفظ الآن، أُضيف للطابور: '+error.message,'warn'); }
+    msg('تم حفظ التحرك'); loadMoves();
+  };
+  $('#dashGo').onclick=()=>loadDash();
+  const cb=$('#mvCalBtn'); if(cb) cb.onclick=()=>{ const box=$('#mvCal'); box.innerHTML=calHTML(); attachDateFields(box); wireCal(); };
+  await loadMoves();
+  await qFlush();
+}
+
+function calHTML(){
+  return `<div class="card"><h2>تقويم العمل</h2>
+    <p class="muted">الجمعة والعطلة الرسمية تُحسبان منفصلتين في لوحة المختبر.</p>
+    <div class="grid">
+      <div><label>اليوم</label>${dateFieldHTML('calDay',new Date().toISOString().slice(0,10))}</div>
+      <div><label>النوع</label><select id="calKind"><option value="work">يوم عمل</option><option value="friday">جمعة</option><option value="holiday">عطلة رسمية</option></select></div>
+      <div><label>المناسبة</label><input id="calOcc" placeholder="مثال: عيد الفطر"></div>
+      <div style="align-self:end"><button class="primary" id="calSave">حفظ</button></div>
+    </div><div id="calList" style="margin-top:10px"></div></div>`;
+}
+function wireCal(){
+  $('#calSave').onclick=async()=>{
+    const d=parseArDate($('[data-df="calDay"] input').value);
+    if(!d) return msg('اليوم مطلوب','err');
+    const {error}=await sb.rpc('fn_set_calendar_day',{p_day:d,p_kind:$('#calKind').value,p_occasion:$('#calOcc').value.trim()||null});
+    if(error) return msg(error.message,'err');
+    msg('تم حفظ اليوم'); loadCal();
+  };
+  loadCal();
+}
+async function loadCal(){
+  const box=$('#calList'); if(!box) return;
+  const {data}=await sb.from('work_calendar').select('*').order('day',{ascending:false}).limit(20);
+  box.innerHTML=`<table><thead><tr><th>اليوم</th><th>النوع</th><th>المناسبة</th></tr></thead><tbody>
+  ${(data||[]).map(c=>`<tr><td>${c.day}</td><td>${c.kind==='holiday'?'عطلة رسمية':(c.kind==='friday'?'جمعة':'يوم عمل')}</td><td>${esc(c.occasion||'—')}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">لا أيام مسجلة</td></tr>'}
+  </tbody></table>`;
+}
+
+async function loadMoves(){
+  const box=$('#mvList'); box.innerHTML='<div class="muted">جارٍ التحميل…</div>';
+  const f=parseArDate($('[data-df="mvFrom"] input').value), t=parseArDate($('[data-df="mvTo"] input').value);
+  const {data,error}=await sb.rpc('fn_movements_list',{p_from:f,p_to:t});
+  if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+  box.innerHTML=`<table><thead><tr><th>التاريخ</th><th>الدار</th><th>المختبر</th><th>الطلاب</th><th>من</th><th>إلى</th><th>الوصول</th><th>الانتهاء</th><th>الموقع</th><th>إجراء</th></tr></thead><tbody>
+  ${(data||[]).map(m=>`<tr data-mv="${m.id}"><td>${m.movement_date}</td><td>${esc(m.dar)}</td><td>${esc(m.examiner)}</td><td>${m.students??0}</td>
+    <td>${esc(m.from_label||'—')}</td><td>${esc(m.to_label||'—')}</td>
+    <td>${m.arrival_at?new Date(m.arrival_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'—'}</td>
+    <td>${m.end_at?new Date(m.end_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'—'}</td>
+    <td>${m.geo_status==='unavailable'?'غير متاح':(m.geo_status||'—')}</td>
+    <td style="white-space:nowrap">
+      ${!m.arrival_at?`<button class="primary mvArr" data-id="${m.id}" style="padding:5px 9px">وصلت الدار</button>`:''}
+      ${m.arrival_at&&!m.end_at?`<button class="primary mvEnd" data-id="${m.id}" style="padding:5px 9px">انتهيت</button>`:''}
+    </td></tr>`).join('')||'<tr><td colspan="10" class="muted">لا تحركات في هذه الفترة</td></tr>'}
+  </tbody></table>`;
+  box.querySelectorAll('.mvArr').forEach(b=>b.onclick=()=>mark('arrival',b.dataset.id));
+  box.querySelectorAll('.mvEnd').forEach(b=>b.onclick=()=>mark('end',b.dataset.id));
+}
+
+async function mark(kind,id){
+  msg('جارٍ تحديد موقعك…');
+  const pos=await getPosition();
+  const args={p_movement:id,p_at:new Date().toISOString(),
+    p_lat:pos.ok?pos.lat:null,p_lng:pos.ok?pos.lng:null,p_place:null};
+  if(!pos.ok) msg('تعذر تحديد الموقع ('+(pos.reason||'')+') — سيُسجَّل «غير متاح»','warn');
+  const fn=kind==='arrival'?'fn_mark_arrival':'fn_mark_end';
+  if(!navigator.onLine){ qPush({fn,args}); return msg('دون اتصال: سيُسجَّل عند عودة الاتصال','warn'); }
+  const {error}=await sb.rpc(fn,args);
+  if(error){ qPush({fn,args}); return msg('تعذر الإرسال، أُضيف للطابور: '+error.message,'warn'); }
+  msg(kind==='arrival'?'تم تسجيل الوصول':'تم تسجيل الانتهاء');
+  loadMoves();
+}
+
+async function loadDash(){
+  const box=$('#dashBox'); box.innerHTML='<div class="muted">جارٍ التحميل…</div>';
+  const ex=$('#dashEx').value, d=parseArDate($('[data-df="dashDate"] input').value)||new Date().toISOString().slice(0,10);
+  const {data:s,error}=await sb.rpc('fn_examiner_month',{p_examiner:ex,p_any_date:d});
+  if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+  const {data:rows}=await sb.rpc('fn_examiner_month_details',{p_examiner:ex,p_any_date:d});
+  box.innerHTML=`<div class="grid">
+    ${[['أيام العمل',s.work_days],['الجمَع',s.fridays],['العطل الرسمية',s.holidays],['الطلاب',s.students],['عدد التحركات',s.movements],['قيمة الانتقالات',s.transfers],['ساعات العمل',s.work_hours],['تحركات بلا موقع',s.geo_unavailable]]
+      .map(([l,v])=>`<div class="card" style="text-align:center"><div class="muted">${l}</div><div style="font-size:22px;font-weight:700;color:var(--navy)">${v}</div></div>`).join('')}
+  </div>
+  <p class="muted">دورة ${s.label}: من ${s.cycle_start} إلى ${s.cycle_end}</p>
+  <div style="display:flex;gap:8px;margin:8px 0">
+    <button class="ghost" id="dashXls">تنزيل Excel</button>
+    <button class="ghost" id="dashWa">تقرير واتساب</button>
+  </div>
+  <table><thead><tr><th>اليوم</th><th>الدار</th><th>المكان</th><th>الطلاب</th><th>الانتقال</th><th>الوصول</th><th>الانتهاء</th><th>دقائق</th><th>الموقع</th></tr></thead><tbody>
+  ${(rows||[]).map(r=>`<tr><td>${r.day}</td><td>${esc(r.dar)}</td><td>${esc(r.place||'—')}</td><td>${r.students}</td><td>${r.fee}</td>
+    <td>${r.arrival_at?new Date(r.arrival_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'—'}</td>
+    <td>${r.end_at?new Date(r.end_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'—'}</td>
+    <td>${r.minutes??'—'}</td><td>${r.arrival_geo==='unavailable'?'غير متاح':'سُجّل'}</td></tr>`).join('')||'<tr><td colspan="9" class="muted">لا تحركات</td></tr>'}
+  </tbody></table>`;
+  $('#dashXls').onclick=()=>{
+    const head=['اليوم','الدار','المكان','الطلاب','الانتقال','الوصول','الانتهاء','دقائق','حالة الموقع'];
+    const lines=[head.join(',')].concat((rows||[]).map(r=>[r.day,r.dar,(r.place||''),r.students,r.fee,
+      r.arrival_at?new Date(r.arrival_at).toISOString():'',r.end_at?new Date(r.end_at).toISOString():'',
+      r.minutes??'',r.arrival_geo].map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(',')));
+    const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='تحركات-'+s.label+'.csv'; a.click();
+  };
+  $('#dashWa').onclick=()=>{
+    const t='تقرير التحركات '+s.label+'%0A'+'أيام العمل: '+s.work_days+'%0Aالجمَع: '+s.fridays+'%0Aالعطل: '+s.holidays+
+      '%0Aالطلاب: '+s.students+'%0Aالتحركات: '+s.movements+'%0Aالانتقالات: '+s.transfers+'%0Aساعات العمل: '+s.work_hours;
+    window.open('https://wa.me/?text='+t,'_blank');
+  };
+}
+
 async function viewUsers(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
   const [{data:profs,error},{data:roles},{data:scopesAll},{data:govs},{data:regs}] = await Promise.all([
