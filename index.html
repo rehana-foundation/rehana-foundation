@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a3956">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ريحانة">
 <title>منظومة مؤسسة ريحانة</title>
 <style>
 :root{--navy:#1a3956;--blue:#4472c4;--gold:#e5b94c;--bg:#f4f6fa;--line:#dbe2ec;--ink:#1b2733;--muted:#5b6b7c;--ok:#2e7d32;--warn:#b3261e}
@@ -928,15 +934,33 @@ async function viewTemplates(){
 const QKEY='rehana_queue_v1';
 const qGet=()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]');}catch(e){return [];}};
 const qSet=q=>localStorage.setItem(QKEY,JSON.stringify(q));
-function qPush(item){const q=qGet();q.push(item);qSet(q);updateNetPill();}
+function newOpId(){
+  try{ return crypto.randomUUID(); }catch(e){ return 'op-'+Date.now()+'-'+Math.random().toString(16).slice(2); }
+}
+// عنصر الطابور: {id, op, args, base_rev, queued_at, conflict}
+function qPush(op,args,baseRev){
+  const q=qGet();
+  q.push({id:newOpId(), op, args, base_rev:(baseRev??null), queued_at:new Date().toISOString(), conflict:null});
+  qSet(q); updateNetPill();
+}
+function qConflicts(){ return qGet().filter(x=>x.conflict); }
+function qDropConflicts(){ qSet(qGet().filter(x=>!x.conflict)); updateNetPill(); }
 async function qFlush(){
   const q=qGet(); if(!q.length) return 0;
-  const left=[]; let done=0;
+  const left=[]; let done=0, conflicts=0;
   for(const it of q){
-    const {error}=await sb.rpc(it.fn,it.args);
-    if(error){ left.push(it); } else { done++; }
+    if(it.conflict){ left.push(it); continue; }
+    const {data,error}=await sb.rpc('fn_sync_op',{p_client_op_id:it.id, p_op:it.op, p_args:it.args, p_base_rev:it.base_rev});
+    if(error){ left.push(it); continue; }
+    const st=data&&data.status;
+    if(st==='applied'||st==='duplicate'){ done++; }
+    else if(st==='conflict'){ it.conflict=data; left.push(it); conflicts++; }
+    else if(st==='missing'){ done++; }  // السجل لم يعد موجودًا: لا نعيد إرساله
+    else { left.push(it); }
   }
-  qSet(left); updateNetPill(); return done;
+  qSet(left); updateNetPill();
+  if(conflicts) msg('في '+conflicts+' عملية تعارض: السجل تغيّر من مستخدم آخر','warn');
+  return done;
 }
 function updateNetPill(){
   const n=qGet().length;
@@ -1007,9 +1031,9 @@ async function viewMoves(){
       p_from:$('#mvFromT').value.trim()||null,p_to:$('#mvToT').value.trim()||null,
       p_students:parseInt($('#mvSt').value||'0',10),p_fee:parseFloat($('#mvFee').value||'0'),
       p_place:$('#mvPlace').value.trim()||null,p_notes:$('#mvNotes').value.trim()||null};
-    if(!navigator.onLine){ qPush({fn:'fn_save_movement',args}); msg('دون اتصال: حُفظ التحرك في الطابور','warn'); return; }
+    if(!navigator.onLine){ qPush('save_movement',args,null); msg('دون اتصال: حُفظ التحرك في الطابور بوقته الأصلي','warn'); return; }
     const {error}=await sb.rpc('fn_save_movement',args);
-    if(error){ qPush({fn:'fn_save_movement',args}); return msg('تعذر الحفظ الآن، أُضيف للطابور: '+error.message,'warn'); }
+    if(error){ qPush('save_movement',args,null); return msg('تعذر الحفظ الآن، أُضيف للطابور: '+error.message,'warn'); }
     msg('تم حفظ التحرك'); loadMoves();
   };
   $('#dashGo').onclick=()=>loadDash();
@@ -1051,7 +1075,20 @@ async function loadMoves(){
   const f=parseArDate($('[data-df="mvFrom"] input').value), t=parseArDate($('[data-df="mvTo"] input').value);
   const {data,error}=await sb.rpc('fn_movements_list',{p_from:f,p_to:t});
   if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
-  box.innerHTML=`<table><thead><tr><th>التاريخ</th><th>الدار</th><th>المختبر</th><th>الطلاب</th><th>من</th><th>إلى</th><th>الوصول</th><th>الانتهاء</th><th>الموقع</th><th>إجراء</th></tr></thead><tbody>
+  window.__mvRows = data||[];
+  const cf=qConflicts();
+  const cfHTML = cf.length? `<div class="card" style="border:1px solid var(--warn)">
+    <h2>عمليات متعارضة (${cf.length})</h2>
+    <p class="muted">هذه عمليات حُفظت دون اتصال، وتغيّر السجل على الخادم من مستخدم آخر قبل مزامنتها. لم تُطبَّق ولم يُفقد أي شيء.</p>
+    <table><thead><tr><th>العملية</th><th>وقت الحفظ</th><th>نسخة الخادم</th><th>نسختي</th><th>حالة السجل الآن</th><th>إجراء</th></tr></thead><tbody>
+    ${cf.map(c=>`<tr><td>${c.op==='mark_arrival'?'تسجيل وصول':(c.op==='mark_end'?'تسجيل انتهاء':'حفظ تحرك')}</td>
+      <td>${new Date(c.queued_at).toLocaleString('ar-EG')}</td><td>${c.conflict.server_rev??'—'}</td><td>${c.conflict.base_rev??'—'}</td>
+      <td>${c.conflict.server? ('مرات: '+c.conflict.server.students_tested+' — حالة: '+(c.conflict.server.status||'—')) : '—'}</td>
+      <td><button class="ghost mvCfDrop" data-id="${c.id}">تجاهل عمليتي</button></td></tr>`).join('')}
+    </tbody></table>
+    <p class="muted">بعد المراجعة: تجاهل العملية القديمة ثم سجّل الوصول أو الانتهاء من جديد على السجل المحدَّث.</p>
+  </div>` : '';
+  box.innerHTML=cfHTML+`<table><thead><tr><th>التاريخ</th><th>الدار</th><th>المختبر</th><th>الطلاب</th><th>من</th><th>إلى</th><th>الوصول</th><th>الانتهاء</th><th>الموقع</th><th>إجراء</th></tr></thead><tbody>
   ${(data||[]).map(m=>`<tr data-mv="${m.id}"><td>${m.movement_date}</td><td>${esc(m.dar)}</td><td>${esc(m.examiner)}</td><td>${m.students??0}</td>
     <td>${esc(m.from_label||'—')}</td><td>${esc(m.to_label||'—')}</td>
     <td>${m.arrival_at?new Date(m.arrival_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'—'}</td>
@@ -1064,18 +1101,30 @@ async function loadMoves(){
   </tbody></table>`;
   box.querySelectorAll('.mvArr').forEach(b=>b.onclick=()=>mark('arrival',b.dataset.id));
   box.querySelectorAll('.mvEnd').forEach(b=>b.onclick=()=>mark('end',b.dataset.id));
+  box.querySelectorAll('.mvCfDrop').forEach(b=>b.onclick=()=>{
+    qSet(qGet().filter(x=>x.id!==b.dataset.id)); updateNetPill(); msg('تم تجاهل العملية المتعارضة'); loadMoves();
+  });
 }
 
 async function mark(kind,id){
+  const op = kind==='arrival'?'mark_arrival':'mark_end';
+  const row = (window.__mvRows||[]).find(x=>x.id===id);
+  const baseRev = row? row.rev : null;
   msg('جارٍ تحديد موقعك…');
   const pos=await getPosition();
   const args={p_movement:id,p_at:new Date().toISOString(),
     p_lat:pos.ok?pos.lat:null,p_lng:pos.ok?pos.lng:null,p_place:null};
   if(!pos.ok) msg('تعذر تحديد الموقع ('+(pos.reason||'')+') — سيُسجَّل «غير متاح»','warn');
-  const fn=kind==='arrival'?'fn_mark_arrival':'fn_mark_end';
-  if(!navigator.onLine){ qPush({fn,args}); return msg('دون اتصال: سيُسجَّل عند عودة الاتصال','warn'); }
-  const {error}=await sb.rpc(fn,args);
-  if(error){ qPush({fn,args}); return msg('تعذر الإرسال، أُضيف للطابور: '+error.message,'warn'); }
+  const send = async()=>{
+    const {data,error}=await sb.rpc('fn_sync_op',{p_client_op_id:newOpId(), p_op:op, p_args:args, p_base_rev:baseRev});
+    return {data,error};
+  };
+  if(!navigator.onLine){ qPush(op,args,baseRev); return msg('دون اتصال: سيُسجَّل عند عودة الاتصال بوقت الحدث الأصلي','warn'); }
+  const {data,error}=await send();
+  if(error){ qPush(op,args,baseRev); return msg('تعذر الإرسال، أُضيف للطابور: '+error.message,'warn'); }
+  if(data && data.status==='conflict'){
+    return msg('لم يُسجَّل: السجل تغيّر من مستخدم آخر (نسخة '+data.server_rev+' بدل '+data.base_rev+'). حدّث القائمة وراجع السجل ثم أعد المحاولة.','err');
+  }
   msg(kind==='arrival'?'تم تسجيل الوصول':'تم تسجيل الانتهاء');
   loadMoves();
 }
@@ -1751,6 +1800,10 @@ $('#btnOut').onclick = async ()=>{ await sb.auth.signOut(); profile=null; show('
 
 sb.auth.onAuthStateChange((_e)=>{ /* handled by loadProfile */ });
 await loadProfile();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
 </script>
 </body>
 </html>
