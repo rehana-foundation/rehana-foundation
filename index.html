@@ -220,6 +220,7 @@ function renderShell(){
   if(profile.can_view_results && perms.has('view')) tabs.push(['grades','الدرجات']);
   if(perms.has('settings')) tabs.push(['templates','نماذج الأسئلة']);
   if(perms.has('view')) tabs.push(['moves','التحركات']);
+  if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['planactual','التكليف والتنفيذ']);
   if(perms.has('view')) tabs.push(['examiners','المختبرون']);
   if(perms.has('review')||perms.has('edit')||perms.has('settings')) tabs.push(['committees','اللجان والجدول']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['expenses','المصروفات']);
@@ -247,6 +248,7 @@ function route(tab){
   if(tab==='grades') return viewGrades();
   if(tab==='templates') return viewTemplates();
   if(tab==='moves') return viewMoves();
+  if(tab==='planactual') return viewPlanActual();
   if(tab==='examiners') return viewExaminers();
   if(tab==='committees') return viewCommittees();
   if(tab==='expenses') return viewExpenses();
@@ -1776,6 +1778,56 @@ async function viewExport(){
     all.disabled=false;
   };
 }
+
+async function viewPlanActual(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
+  const today=new Date().toISOString().slice(0,10);
+  const from=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  p.innerHTML=`<div class="card">
+    <h2>مقارنة التكليف بالتنفيذ</h2>
+    <p class="muted">لكل تكليف في الجدول الأسبوعي: هل نُفِّذ، ومتى وصل المختبر مقارنة بوقت البداية، وعدد الطلاب فعليًا مقابل المتوقع. التأخير أكثر من ٣٠ دقيقة يُعلَّم «متأخر».</p>
+    <div class="grid">
+      <div><label>من تاريخ</label>${dateFieldHTML('paFrom',from)}</div>
+      <div><label>إلى تاريخ</label>${dateFieldHTML('paTo',today)}</div>
+      <div style="align-self:end"><button class="primary" id="paGo">عرض</button></div>
+      <div style="align-self:end"><button class="ghost" id="paCsv">تنزيل CSV</button></div>
+    </div>
+    <div id="paBox" style="margin-top:12px"></div>
+  </div>`;
+  attachDateFields(p);
+  let rows=[];
+  const load=async()=>{
+    const box=$('#paBox'); box.innerHTML='<div class="muted">جارٍ التحميل…</div>';
+    const f=parseArDate($('[data-df="paFrom"] input').value), t=parseArDate($('[data-df="paTo"] input').value);
+    const {data,error}=await sb.rpc('fn_plan_vs_actual',{p_from:f,p_to:t});
+    if(error){ box.innerHTML='<div class="muted">تعذر: '+esc(error.message)+'</div>'; return; }
+    rows=data||[];
+    const cnt=k=>rows.filter(r=>r.status===k).length;
+    box.innerHTML=`<div class="grid">
+      ${[['إجمالي التكليفات',rows.length],['منفَّذ',cnt('منفَّذ')],['متأخر',cnt('متأخر')],['ناقص طلاب',cnt('ناقص طلاب')],['لم يُنفَّذ',cnt('لم يُنفَّذ')]]
+        .map(([l,v])=>`<div class="card" style="text-align:center"><div class="muted">${l}</div><div style="font-size:22px;font-weight:700;color:var(--navy)">${v}</div></div>`).join('')}
+      </div>
+      <table><thead><tr><th>اليوم</th><th>الدار</th><th>المختبر</th><th>مخطط من</th><th>مخطط إلى</th><th>متوقع</th><th>وصل فعلًا</th><th>انتهى</th><th>طلاب فعلي</th><th>تأخير (دقيقة)</th><th>الحالة</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td>${r.day}</td><td>${esc(r.home)}</td><td>${esc(r.examiner)}</td>
+        <td>${hm(r.planned_start)}</td><td>${hm(r.planned_end)}</td><td>${r.expected_students}</td>
+        <td>${hm(r.actual_arrival)}</td><td>${hm(r.actual_end)}</td><td>${r.actual_students??'—'}</td><td>${r.delay_minutes??'—'}</td>
+        <td><span class="pill ${r.status==='منفَّذ'?'ok':(r.status==='لم يُنفَّذ'?'':'warn')}">${r.status}</span></td></tr>`).join('')
+        ||'<tr><td colspan="11" class="muted">لا تكليفات في هذه الفترة</td></tr>'}
+      </tbody></table>`;
+  };
+  $('#paGo').onclick=load;
+  $('#paCsv').onclick=()=>{
+    const head=['اليوم','الدار','المختبر','مخطط من','مخطط إلى','متوقع','وصل','انتهى','طلاب فعلي','تأخير','الحالة'];
+    const lines=[head.join(',')].concat(rows.map(r=>[r.day,r.home,r.examiner,hm(r.planned_start),hm(r.planned_end),
+      r.expected_students,hm(r.actual_arrival),hm(r.actual_end),r.actual_students??'',r.delay_minutes??'',r.status]
+      .map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(',')));
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'}));
+    a.download='التكليف-والتنفيذ.csv'; a.click();
+  };
+  await load();
+}
+function hm(ts){ return ts? new Date(ts).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) : '—'; }
 
 function viewAbout(){
   $('#panel').innerHTML=`<div class="card"><h2>المرحلة الأولى</h2>
