@@ -229,7 +229,7 @@ function renderShell(){
   if(perms.has('view')) tabs.push(['complaints','الشكاوى والمستندات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['assistant','المساعد']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
-  if(perms.has('manage')) tabs.push(['export','التصدير والاستعادة']);
+  if(profile.role_id==='admin') tabs.push(['export','التصدير والاستعادة']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
   $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
