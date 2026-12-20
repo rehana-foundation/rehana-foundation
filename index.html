@@ -153,6 +153,10 @@ const SUPABASE_URL = 'https://lkpdqqtiufgeudaghknq.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_pTvfwrjDrqoZuZNIIei4Bw_BYtdzfW5';
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
 const ROLE_AR = {admin:'الأدمن الرئيسي',gov_supervisor:'مشرف المحافظة',region_supervisor:'مشرف المنطقة',data_entry:'مدخل البيانات',examiner:'المختبر',home_owner:'صاحب الدار',pending:'بدون وظيفة'};
 const STATUS_AR = {active:'نشط',warned:'تحذير',suspended:'موقوف مؤقتًا',pending:'قيد الاعتماد',disabled:'معطل'};
 const $ = (s)=>document.querySelector(s);
@@ -1801,9 +1805,6 @@ $('#btnOut').onclick = async ()=>{ await sb.auth.signOut(); profile=null; show('
 sb.auth.onAuthStateChange((_e)=>{ /* handled by loadProfile */ });
 await loadProfile();
 
-if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
-}
 </script>
 </body>
 </html>
