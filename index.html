@@ -109,15 +109,6 @@ table.elig{}
 }
 .mini{padding:2px 8px;font-size:12px;border-radius:6px;background:#eef2f7;border:1px solid #cfd8e3;cursor:pointer}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-
-.idbar{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 10px}
-.idname{font-weight:700;color:var(--navy)}
-.idbar .spacer{flex:1}
-@media(max-width:700px){
-  #tabs{display:none}
-  #tabs.open{display:flex}
-}
-@media(min-width:701px){ #navToggle{display:none} }
 </style>
 </head>
 <body>
@@ -148,12 +139,7 @@ table.elig{}
 
   <!-- التطبيق -->
   <section id="appView" class="hidden">
-    <div id="idBar" class="idbar">
-      <span id="idName" class="idname"></span>
-      <span id="idRole" class="pill"></span>
-      <span class="spacer"></span>
-      <button id="navToggle" class="ghost mini">القائمة</button>
-    </div>
+    <div class="card" id="profileCard"></div>
     <div class="tabs" id="tabs"></div>
     <div id="panel"></div>
   </section>
@@ -171,8 +157,6 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 
-
-const PERM_AR = {view:'عرض', add:'إضافة', edit:'تعديل', delete:'حذف', accept:'قبول', reject:'رفض', approve:'اعتماد', review:'مراجعة', export:'تصدير', download:'تنزيل', manage:'إدارة', settings:'إعدادات'};
 const ROLE_AR = {admin:'الأدمن الرئيسي',gov_supervisor:'مشرف المحافظة',region_supervisor:'مشرف المنطقة',data_entry:'مدخل البيانات',examiner:'المختبر',home_owner:'صاحب الدار',pending:'بدون وظيفة'};
 const STATUS_AR = {active:'نشط',warned:'تحذير',suspended:'موقوف مؤقتًا',pending:'قيد الاعتماد',disabled:'معطل'};
 const $ = (s)=>document.querySelector(s);
@@ -207,7 +191,7 @@ function renderShell(){
   const st = profile.status;
   const nb=document.querySelector('#btnNotif'); if(nb) nb.onclick=openNotifs;
   refreshNotifs();
-  $('#who').textContent = '';
+  $('#who').textContent = (profile.full_name||profile.email||'')+' — '+(ROLE_AR[profile.role_id]||profile.role_id);
   const scopeTxt = scopes.length? scopes.map(s=>{
     if(s.level==='org') return 'المؤسسة';
     if(s.level==='governorate') return 'محافظة';
@@ -215,15 +199,21 @@ function renderShell(){
     if(s.level==='home') return 'دار';
     return s.level;
   }).join('، ') : 'لا يوجد نطاق';
-  $('#idName').textContent = (profile.full_name||profile.email||'');
-  $('#idRole').textContent = (ROLE_AR[profile.role_id]||profile.role_id);
-  $('#idRole').className = 'pill ok';
-  const nt=$('#navToggle'); if(nt) nt.onclick=()=>{ const t=$('#tabs'); t.classList.toggle('open'); };
+  $('#profileCard').innerHTML = `
+    <h2>ملفي</h2>
+    <div class="grid">
+      <div><div class="muted">الاسم</div><div>${esc(profile.full_name||'—')}</div></div>
+      <div><div class="muted">البريد</div><div><code>${esc(profile.email||'')}</code></div></div>
+      <div><div class="muted">الوظيفة</div><div>${ROLE_AR[profile.role_id]||profile.role_id}</div></div>
+      <div><div class="muted">الحالة</div><div><span class="pill ${st==='active'?'ok':(st==='pending'?'warn':'')}">${STATUS_AR[st]||st}</span></div></div>
+      <div><div class="muted">النطاق</div><div>${scopeTxt}</div></div>
+      <div><div class="muted">صلاحياتي</div><div>${perms.size? [...perms].join('، ') : 'لا صلاحيات'}</div></div>
+    </div>`;
   if(st==='pending'){
     $('#tabs').innerHTML=''; $('#panel').innerHTML='<div class="card"><h2>حسابك قيد الاعتماد</h2><p>تم إنشاء الحساب. يحتاج المسؤول إلى تحديد وظيفتك ونطاقك قبل أن تظهر لك البيانات.</p></div>';
     return;
   }
-  const tabs=[['dash','لوحة المتابعة'],['profile','ملفي'],['structure','البنية الإدارية']];
+  const tabs=[['dash','لوحة المتابعة'],['structure','البنية الإدارية']];
   if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
   if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
   if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
@@ -245,13 +235,12 @@ function renderShell(){
   $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
     $('#tabs').querySelectorAll('button').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active'); $('#tabs').classList.remove('open'); route(b.dataset.tab);
+    b.classList.add('active'); route(b.dataset.tab);
   });
   route(tabs[0][0]);
 }
 
 function route(tab){
-  if(tab==='profile') return viewProfile();
   if(tab==='structure') return viewStructure();
   if(tab==='dash') return viewDash();
   if(tab==='homes') return viewHomes();
@@ -275,29 +264,6 @@ function route(tab){
 }
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-
-async 
-function viewProfile(){
-  const st = profile.status;
-  const scopeTxt = scopes.length? scopes.map(s=>{
-    if(s.level==='org') return 'المؤسسة';
-    if(s.level==='governorate') return 'محافظة';
-    if(s.level==='region') return 'منطقة';
-    if(s.level==='home') return 'دار';
-    return s.level;
-  }).join('، ') : 'لا يوجد نطاق';
-  $('#panel').innerHTML = `<div class="card">
-    <h2>ملفي</h2>
-    <div class="grid">
-      <div><div class="muted">الاسم</div><div>${esc(profile.full_name||'—')}</div></div>
-      <div><div class="muted">البريد</div><div><code>${esc(profile.email||'')}</code></div></div>
-      <div><div class="muted">الوظيفة</div><div>${ROLE_AR[profile.role_id]||profile.role_id}</div></div>
-      <div><div class="muted">الحالة</div><div><span class="pill ${st==='active'?'ok':(st==='pending'?'warn':'')}">${STATUS_AR[st]||st}</span></div></div>
-      <div><div class="muted">النطاق</div><div>${scopeTxt}</div></div>
-      <div><div class="muted">صلاحياتي</div><div>${perms.size? [...perms].map(p=>PERM_AR[p]||p).join('، ') : 'لا صلاحيات'}</div></div>
-    </div>
-  </div>`;
-}
 
 async function viewStructure(){
   const p=$('#panel'); p.innerHTML='<div class="card">جارٍ التحميل…</div>';
