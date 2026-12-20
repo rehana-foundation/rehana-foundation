@@ -101,6 +101,8 @@ table.elig{}
   .tabs button{font-size:12px;padding:6px 10px}
   .menu .panel{right:auto;left:0}
 }
+.mini{padding:2px 8px;font-size:12px;border-radius:6px;background:#eef2f7;border:1px solid #cfd8e3;cursor:pointer}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -216,6 +218,7 @@ function renderShell(){
   if(perms.has('view')) tabs.push(['complaints','الشكاوى والمستندات']);
   if(perms.has('view') && profile.role_id!=='examiner') tabs.push(['assistant','المساعد']);
   if(perms.has('manage')) tabs.push(['users','الحسابات والصلاحيات']);
+  if(perms.has('manage')) tabs.push(['export','التصدير والاستعادة']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
   $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
@@ -243,6 +246,7 @@ function route(tab){
   if(tab==='assistant') return viewAssistant();
   if(tab==='reviews') return viewReviews();
   if(tab==='users') return viewUsers();
+  if(tab==='export') return viewExport();
   if(tab==='audit') return viewAudit();
   if(tab==='about') return viewAbout();
 }
@@ -1634,6 +1638,90 @@ async function viewAudit(){
   <table><thead><tr><th>الوقت</th><th>العملية</th><th>الكيان</th><th>المستخدم</th></tr></thead><tbody>
   ${(data||[]).map(x=>`<tr><td>${new Date(x.at).toLocaleString('ar-EG')}</td><td>${esc(x.action)}</td><td>${esc(x.entity)}</td><td><code>${esc((x.actor_id||'').slice(0,8))}</code></td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا سجلات</td></tr>'}
   </tbody></table></div>`;
+}
+
+function csvOf(rows){
+  if(!rows.length) return '\ufeff';
+  const cols=Object.keys(rows[0]);
+  const esc=v=>{ if(v===null||v===undefined) return ''; let t=(typeof v==='object')?JSON.stringify(v):String(v);
+    return /[",\n\r]/.test(t)? '"'+t.replace(/"/g,'""')+'"' : t; };
+  return '\ufeff'+cols.join(',')+'\n'+rows.map(r=>cols.map(c=>esc(r[c])).join(',')).join('\n')+'\n';
+}
+function downloadCsv(name, text){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));
+  a.download=name+'.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function viewExport(){
+  const p=$('#panel'); p.innerHTML='<div class="card">جارٍ تحميل قائمة الجداول…</div>';
+  const {data,error}=await sb.rpc('fn_export_manifest');
+  if(error){ p.innerHTML='<div class="card"><h2>التصدير</h2><p class="err">فشل: '+esc(error.message)+'</p></div>'; return; }
+  const list=data||[];
+  const total=list.reduce((a,x)=>a+Number(x.rows||0),0);
+  p.innerHTML=`
+  <div class="card">
+    <h2>التصدير الكامل</h2>
+    <p class="muted">نفس مجموعة النسخة الاحتياطية وبنفس ترتيب الاستعادة: الأب قبل الابن. الملفات CSV بترميز UTF-8 مع BOM حتى تظهر العربية سليمة في Excel.</p>
+    <p><b>عدد الجداول:</b> ${list.length} — <b>إجمالي الصفوف:</b> ${total.toLocaleString('ar-EG')}</p>
+    <div class="row">
+      <button class="primary" id="expAll">تنزيل كل الجداول</button>
+      <button id="expManifest">تنزيل الفهرس (manifest)</button>
+      <span id="expProg" class="muted"></span>
+    </div>
+    <p class="muted" style="margin-top:10px">جدول أرقام الهوية المرجعية يُصدَّر بالبصمة والقناع فقط، والسرّ المستخدم في البصمة لا يُنزَّل من التطبيق.</p>
+  </div>
+  <div class="card">
+    <h2>ترتيب الاستعادة</h2>
+    <table><thead><tr><th>#</th><th>الجدول</th><th>الصفوف</th><th>تنزيل</th><th>معاينة</th></tr></thead><tbody>
+    ${list.map((x,i)=>`<tr><td>${i+1}</td><td><code>${esc(x.table)}</code></td><td>${Number(x.rows).toLocaleString('ar-EG')}</td>
+      <td><button data-t="${esc(x.table)}" class="mini expOne">CSV</button></td>
+      <td><button data-t="${esc(x.table)}" class="mini expPrev">معاينة</button></td></tr>`).join('')}
+    </tbody></table>
+    <pre id="expPrevBox" class="muted" style="max-height:220px;overflow:auto;display:none"></pre>
+  </div>
+  <div class="card">
+    <h2>قواعد الاستعادة</h2>
+    <ul>
+      <li>الاستعادة بالكل أو بالترتيب أعلاه من الأب إلى الابن.</li>
+      <li><code>TRUNCATE ... CASCADE</code> على التحركات يمسح المصروفات والاعتمادات معها، فلا تُستعاد التحركات وحدها.</li>
+      <li>بعد الاستعادة تُعاد أيام عمل المختبرين من التحركات.</li>
+      <li>سجل التدقيق لا يُعدَّل ولا يُحذف، فاستعادته إضافة فقط.</li>
+      <li>السرّ المستخدم في بصمة أرقام الهوية لا يأتي من هنا؛ يُستعاد من النسخة المحفوظة على قاعدة البيانات مباشرة، وبدونه لا يطابق الاستيراد أرقامًا قديمة.</li>
+    </ul>
+  </div>`;
+  p.querySelectorAll('.expOne').forEach(b=>b.onclick=async()=>{
+    const t=b.dataset.t; b.disabled=true; b.textContent='…';
+    const {data:rows,error:er}=await sb.rpc('fn_export_table',{p_table:t});
+    b.disabled=false; b.textContent='CSV';
+    if(er) return msg('فشل تصدير '+t+': '+er.message,'err');
+    downloadCsv(t, csvOf(rows||[])); msg('تم تنزيل '+t);
+  });
+  p.querySelectorAll('.expPrev').forEach(b=>b.onclick=async()=>{
+    const t=b.dataset.t;
+    const {data:rows,error:er}=await sb.rpc('fn_export_table',{p_table:t});
+    const box=$('#expPrevBox'); box.style.display='block';
+    if(er){ box.textContent='فشل: '+er.message; return; }
+    const txt=csvOf(rows||[]);
+    box.textContent='== '+t+' ==\n'+txt.split('\n').slice(0,4).join('\n')+'\n… ('+(rows||[]).length+' صف)';
+  });
+  const man=$('#expManifest');
+  if(man) man.onclick=()=>{ downloadCsv('manifest', csvOf(list.map(x=>({table:x.table,rows:x.rows})))); msg('تم تنزيل الفهرس'); };
+  const all=$('#expAll');
+  if(all) all.onclick=async()=>{
+    all.disabled=true;
+    const prog=$('#expProg');
+    for(let i=0;i<list.length;i++){
+      const t=list[i].table;
+      prog.textContent='('+(i+1)+'/'+list.length+') '+t;
+      const {data:rows,error:er}=await sb.rpc('fn_export_table',{p_table:t});
+      if(er){ prog.textContent='توقف عند '+t+': '+er.message; all.disabled=false; return; }
+      downloadCsv(t, csvOf(rows||[]));
+      await new Promise(r=>setTimeout(r,350));
+    }
+    prog.textContent='تم تنزيل '+list.length+' جدولًا';
+    all.disabled=false;
+  };
 }
 
 function viewAbout(){
