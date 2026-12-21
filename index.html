@@ -448,14 +448,14 @@ async function loadPulse(){
     const today=new Date().toISOString().slice(0,10);
     const {count}=await sb.from('monthly_movements').select('id',{count:'exact',head:true}).eq('movement_date',today);
     const n=count||0;
-    if(n===0) return show('car','0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
-    return show('car',n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    if(n===0) return show(ICONS.car,'0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
+    return show(ICONS.car,n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
   }
   const {data,error}=await sb.rpc('fn_dashboard');
   if(error){ box.innerHTML='<span class="ptxt">تعذر تحميل ملخص اليوم</span>'; return; }
   const n=data.submitted||0;
-  if(n===0) return show('check','0','مفيش ملفات مستنية قرارك دلوقتي');
-  return show('inbox',n,'ملفات مستنية قرارك');
+  if(n===0) return show(ICONS.check,'0','مفيش ملفات مستنية قرارك دلوقتي');
+  return show(ICONS.inbox,n,'ملفات مستنية قرارك');
 }
 
 async function viewStart(){
