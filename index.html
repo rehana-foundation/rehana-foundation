@@ -187,6 +187,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid rgba(68,114,196,.35);b
 button{font-family:inherit;font-size:var(--fs-cap);font-weight:600;border-radius:var(--r-sm);min-height:44px;padding:0 var(--s4);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
 button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
 button.ghost{background:var(--surface);color:var(--primary);border-color:var(--line)}
+button.danger{background:var(--surface);color:var(--warn);border-color:var(--warnline)}
 button.mini{min-height:34px;padding:0 var(--s3);font-size:13px}
 button:disabled{opacity:.55;cursor:default}
 .pill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--r-pill);padding:3px 10px;font-size:13px;font-weight:600;background:var(--chipbg);color:var(--primary)}
@@ -780,9 +781,9 @@ async function viewReviews(){
   ${(data||[]).map(s=>`<tr><td>${esc(hname(s.home_id))}</td><td>${s.students_count}</td>
     <td><span class="pill ${s.status==='accepted'?'ok':(s.status==='rejected'?'warn':'')}">${SUB_AR[s.status]||s.status}</span></td>
     <td>${s.submitted_at? new Date(s.submitted_at).toLocaleString('ar-EG'):'—'}</td>
-    <td>${(perms.has('accept')||perms.has('reject'))?`
+    <td>${((perms.has('accept')||perms.has('reject')) && ['submitted','under_review'].includes(s.status))?`
       <button class="ghost" data-acc="${s.id}">قبول</button>
-      <button class="danger" data-rej="${s.id}">رفض</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا ملفات</td></tr>'}
+      <button class="danger" data-rej="${s.id}">رفض</button>`:(['submitted','under_review'].includes(s.status)?'—':'تم البت')}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا ملفات</td></tr>'}
   </tbody></table></div>`;
   p.querySelectorAll('button[data-acc]').forEach(b=>b.onclick=()=>decide(b.dataset.acc,'accept'));
   p.querySelectorAll('button[data-rej]').forEach(b=>b.onclick=()=>decide(b.dataset.rej,'reject'));
