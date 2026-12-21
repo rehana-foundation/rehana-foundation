@@ -2,6 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#1a3956">
@@ -11,7 +14,23 @@
 <meta name="apple-mobile-web-app-title" content="ريحانة">
 <title>منظومة مؤسسة ريحانة</title>
 <style>
-:root{--navy:#1a3956;--blue:#4472c4;--gold:#e5b94c;--bg:#f4f6fa;--line:#dbe2ec;--ink:#1b2733;--muted:#5b6b7c;--ok:#2e7d32;--warn:#b3261e}
+:root{
+  /* colour */
+  --navy:#1a3956; --blue:#4472c4; --gold:#e5b94c;
+  --bg:#f4f6fa; --surface:#ffffff; --line:#dbe2ec;
+  --ink:#1b2733; --muted:#5b6b7c; --faint:#8a99a8;
+  --ok:#2e7d32; --warn:#b3261e; --warnbg:#fdecea; --okbg:#e8f5e9;
+  /* aliases used by existing markup */
+  --primary:var(--navy); --accent:var(--gold);
+  /* space */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  /* shape */
+  --r:14px; --r-sm:10px; --r-pill:999px;
+  --shadow:0 2px 10px rgba(26,57,86,.06);
+  --shadow-lg:0 8px 24px rgba(26,57,86,.12);
+  /* type */
+  --fs-title:22px; --fs-h:18px; --fs-body:16px; --fs-num:26px; --fs-cap:14px;
+}
 *{box-sizing:border-box}
 body{margin:0;font-family:'Segoe UI',Tahoma,'Noto Sans Arabic',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
 header{background:var(--navy);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -153,6 +172,39 @@ header{display:none}
 .pulse .pnum{font-size:30px;font-weight:800;line-height:1}
 .pulse .ptxt{font-size:15px;opacity:.95;line-height:1.6}
 .pulse .picon{font-size:26px}
+
+html,body{font-family:'Cairo','Segoe UI',Tahoma,system-ui,sans-serif}
+body{font-size:var(--fs-body);line-height:1.9;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+h1,h2{font-size:var(--fs-title);font-weight:700;line-height:1.5;margin:0 0 var(--s3)}
+h3{font-size:var(--fs-h);font-weight:600;line-height:1.6}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s5);box-shadow:var(--shadow);margin-bottom:var(--s4)}
+.card>h2:first-child{margin-top:0}
+.muted{color:var(--muted);font-size:var(--fs-cap);line-height:1.8}
+label{display:block;font-size:var(--fs-cap);font-weight:600;color:var(--muted);margin:var(--s2) 0 var(--s1)}
+input,select,textarea{width:100%;font-family:inherit;font-size:var(--fs-body);padding:10px var(--s3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);min-height:44px}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(68,114,196,.35);border-color:var(--blue)}
+button{font-family:inherit;font-size:var(--fs-cap);font-weight:600;border-radius:var(--r-sm);min-height:44px;padding:0 var(--s4);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+button.ghost{background:var(--surface);color:var(--primary);border-color:var(--line)}
+button.mini{min-height:34px;padding:0 var(--s3);font-size:13px}
+button:disabled{opacity:.55;cursor:default}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--r-pill);padding:3px 10px;font-size:13px;font-weight:600;background:#eef2f7;color:var(--primary)}
+.pill.ok{background:var(--okbg);color:var(--ok)}
+.pill.warn{background:var(--warnbg);color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:var(--fs-cap)}
+th{font-weight:600;color:var(--muted);text-align:right;padding:var(--s3);border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:var(--s3);border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+.grid{gap:var(--s4)}
+.hcard{border-radius:var(--r);padding:var(--s5);border:1px solid var(--line);box-shadow:var(--shadow)}
+.hcard .htitle{font-size:var(--fs-h);font-weight:600}
+.hcard .hdesc{font-size:var(--fs-cap);line-height:1.8;color:var(--muted)}
+.hcard .hicon{display:flex;align-items:center;justify-content:flex-start;color:var(--primary)}
+.pulse{border-radius:var(--r);padding:var(--s4) var(--s5)}
+.pulse .pnum{font-size:var(--fs-num)}
+.empty{padding:var(--s6) var(--s4);text-align:center;color:var(--muted);font-size:var(--fs-cap);line-height:2}
+.empty b{display:block;color:var(--ink);font-size:var(--fs-body);font-weight:600;margin-bottom:var(--s1)}
+#msg{font-size:var(--fs-cap);border-radius:var(--r-sm)}
 </style>
 </head>
 <body>
@@ -333,39 +385,54 @@ function go(tab){
   window.scrollTo({top:0,behavior:'smooth'});
 }
 
+
+const ICONS = {
+  inbox:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5 5h14l2 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/></svg>',
+  money:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v6M18 9v6"/></svg>',
+  users:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 5.5a3 3 0 0 1 0 5.6M17 14.2c2 .6 3.5 2.4 3.5 4.8"/></svg>',
+  archive:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>',
+  list:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.2"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="3.5" cy="18" r="1.2"/></svg>',
+  calendar:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+  car:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6.5 17V13l1.8-4h7.4l1.8 4v4"/><circle cx="8" cy="17.5" r="1.5"/><circle cx="16" cy="17.5" r="1.5"/></svg>',
+  check:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  chart:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  home:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10 12 4l8 6v9a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>',
+  upload:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>'
+};
+
 const HOME_CARDS = {
   admin:[
-    ['reviews','📥','الملفات المنتظرة','راجع ملفات الدور وقرر القبول أو الرفض'],
-    ['expenses','🧾','المصروفات','راجع واعتمد مصروفات المناطق'],
-    ['users','👤','الحسابات والصلاحيات','أضف حسابًا وحدد وظيفته ونطاقه'],
-    ['export','🗄️','التصدير والاستعادة','نسخة كاملة من البيانات بترتيب الاستعادة'],
-    ['audit','📋','سجل التدقيق','كل عملية حساسة ومن قام بها']
+    ['reviews','inbox','الملفات المنتظرة','راجع ملفات الدور وقرر القبول أو الرفض'],
+    ['expenses','money','المصروفات','راجع واعتمد مصروفات المناطق'],
+    ['users','users','الحسابات والصلاحيات','أضف حسابًا وحدد وظيفته ونطاقه'],
+    ['export','archive','التصدير والاستعادة','نسخة كاملة من البيانات بترتيب الاستعادة'],
+    ['audit','list','سجل التدقيق','كل عملية حساسة ومن قام بها']
   ],
   gov_supervisor:[
-    ['reviews','📥','الملفات المنتظرة','ملفات دور محافظتك'],
-    ['committees','🗓️','اللجان والجدول','جدول الاختبارات الأسبوعي'],
-    ['moves','🚗','التحركات','متابعة تحركات المختبرين'],
-    ['indicators','📊','المؤشرات','أرقام للمراجعة بلا أحكام']
+    ['reviews','inbox','الملفات المنتظرة','ملفات دور محافظتك'],
+    ['committees','calendar','اللجان والجدول','جدول الاختبارات الأسبوعي'],
+    ['moves','car','التحركات','متابعة تحركات المختبرين'],
+    ['indicators','chart','المؤشرات','أرقام للمراجعة بلا أحكام']
   ],
   region_supervisor:[
-    ['reviews','📥','الملفات المنتظرة','ملفات دور منطقتك'],
-    ['committees','🗓️','اللجان والجدول','تكليفات الأسبوع'],
-    ['moves','🚗','التحركات','متابعة المختبرين في منطقتك'],
-    ['planactual','✅','التكليف والتنفيذ','هل نُفِّذ التكليف وفي وقته؟']
+    ['reviews','inbox','الملفات المنتظرة','ملفات دور منطقتك'],
+    ['committees','calendar','اللجان والجدول','تكليفات الأسبوع'],
+    ['moves','car','التحركات','متابعة المختبرين في منطقتك'],
+    ['planactual','check','التكليف والتنفيذ','هل نُفِّذ التكليف وفي وقته؟']
   ],
   data_entry:[
-    ['homes','🏠','أصحاب الدور','أضف دارًا وطلابها'],
-    ['reviews','📥','المراجعات','حالة الملفات'],
+    ['homes','home','أصحاب الدور','أضف دارًا وطلابها'],
+    ['reviews','inbox','المراجعات','حالة الملفات'],
     ['cycles','🔄','دورات الاختبار','الدورات والأهلية']
   ],
   examiner:[
-    ['moves','🚗','تحركاتي','سجّل وصولك وانتهاءك من الدار'],
-    ['committees','🗓️','تكليفاتي','جدول الأسبوع واللجان'],
-    ['planactual','✅','التكليف والتنفيذ','مقارنة ما كُلفت به بما تم']
+    ['moves','car','تحركاتي','سجّل وصولك وانتهاءك من الدار'],
+    ['committees','calendar','تكليفاتي','جدول الأسبوع واللجان'],
+    ['planactual','check','التكليف والتنفيذ','مقارنة ما كُلفت به بما تم']
   ],
   home_owner:[
-    ['homes','🏠','داري','بيانات الدار والطلاب'],
-    ['reviews','📤','ملفي المرفوع','حالة الملف والقرار']
+    ['homes','home','داري','بيانات الدار والطلاب'],
+    ['reviews','upload','ملفي المرفوع','حالة الملف والقرار']
   ],
   pending:[]
 };
@@ -381,14 +448,14 @@ async function loadPulse(){
     const today=new Date().toISOString().slice(0,10);
     const {count}=await sb.from('monthly_movements').select('id',{count:'exact',head:true}).eq('movement_date',today);
     const n=count||0;
-    if(n===0) return show('🚗','0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
-    return show('🚗',n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    if(n===0) return show('car','0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
+    return show('car',n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
   }
   const {data,error}=await sb.rpc('fn_dashboard');
   if(error){ box.innerHTML='<span class="ptxt">تعذر تحميل ملخص اليوم</span>'; return; }
   const n=data.submitted||0;
-  if(n===0) return show('✅','0','مفيش ملفات مستنية قرارك دلوقتي');
-  return show('📥',n,'ملفات مستنية قرارك');
+  if(n===0) return show('check','0','مفيش ملفات مستنية قرارك دلوقتي');
+  return show('inbox',n,'ملفات مستنية قرارك');
 }
 
 async function viewStart(){
@@ -397,7 +464,7 @@ async function viewStart(){
   p.innerHTML=`<div id="pulse" class="pulse">…</div>
     <div class="hgrid">
       ${cards.map(([tab,icon,title,desc])=>`<div class="hcard" data-go="${tab}">
-        <div class="hicon">${icon}</div>
+        <div class="hicon">${ICONS[icon]||""}</div>
         <div class="htitle">${title}</div>
         <div class="hdesc">${desc}</div>
       </div>`).join('') || '<div class="hcard"><div class="htitle">لا توجد إجراءات لحسابك بعد</div><div class="hdesc">تواصل مع المسؤول لتحديد وظيفتك.</div></div>'}
