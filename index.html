@@ -109,6 +109,43 @@ table.elig{}
 }
 .mini{padding:2px 8px;font-size:12px;border-radius:6px;background:#eef2f7;border:1px solid #cfd8e3;cursor:pointer}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.topbar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 12px}
+.brandbtn{background:none;border:0;font-weight:800;color:var(--navy);font-size:17px;cursor:pointer;padding:0}
+.idname{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45vw}
+#idRole{white-space:nowrap;font-size:12px;padding:3px 8px}
+.topbar .spacer{flex:1}
+.shell{display:flex;gap:16px;align-items:flex-start}
+.maincol{flex:1;min-width:0}
+@media(min-width:901px){
+  .tabs{flex-direction:column;flex-wrap:nowrap;width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;position:sticky;top:12px}
+  .tabs button{text-align:right;width:100%;border-radius:10px}
+  #bottom{display:none}
+}
+@media(max-width:900px){
+  .tabs{position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid var(--line);border-radius:16px 16px 0 0;padding:14px;display:none;flex-wrap:wrap;gap:8px;z-index:40;box-shadow:0 -8px 24px rgba(0,0,0,.12);max-height:70vh;overflow:auto}
+  .tabs.open{display:flex}
+  .bottom{display:flex;position:fixed;inset:auto 0 0 0;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:30;justify-content:space-around}
+  .bottom button{background:none;border:0;color:var(--muted);font-size:12px;padding:6px 4px;flex:1;border-radius:10px}
+  .bottom button.on{color:var(--navy);font-weight:700;background:#eef2f7}
+  body{padding-bottom:70px}
+}
+.hgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.hcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;cursor:pointer;transition:transform .08s ease, box-shadow .12s ease;display:flex;flex-direction:column;gap:8px}
+.hcard:active{transform:scale(.99)}
+.hcard:hover{box-shadow:0 6px 18px rgba(26,57,86,.08)}
+.hcard .hicon{font-size:26px}
+.hcard .htitle{font-size:17px;font-weight:700;color:var(--navy)}
+.hcard .hdesc{color:var(--muted);font-size:13px;line-height:1.7}
+.hcount{margin-top:auto;font-size:24px;font-weight:800;color:var(--blue)}
+@media(max-width:700px){
+  table{width:100%;border-collapse:separate;border-spacing:0}
+  table thead{display:none}
+  table tbody tr{display:block;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:8px 12px;background:#fff}
+  table tbody td{display:flex;justify-content:space-between;gap:12px;border:0;padding:6px 0;text-align:left}
+  table tbody td:before{content:attr(data-l);color:var(--muted);font-size:12px;font-weight:600}
+  table tbody td:empty{display:none}
+}
 </style>
 </head>
 <body>
@@ -139,9 +176,21 @@ table.elig{}
 
   <!-- التطبيق -->
   <section id="appView" class="hidden">
-    <div class="card" id="profileCard"></div>
-    <div class="tabs" id="tabs"></div>
-    <div id="panel"></div>
+    <div class="topbar">
+      <button id="btnHome" class="brandbtn">ريحانة</button>
+      <span id="idName" class="idname"></span>
+      <span id="idRole" class="pill ok"></span>
+      <span class="spacer"></span>
+      <button id="btnProfile" class="ghost mini">ملفي</button>
+    </div>
+    <div class="shell">
+      <nav class="tabs" id="tabs"></nav>
+      <div class="maincol">
+        <div class="card" id="profileCard" style="display:none"></div>
+        <div id="panel"></div>
+      </div>
+    </div>
+    <nav class="bottom" id="bottom"></nav>
   </section>
 </main>
 <footer>منظومة مؤسسة ريحانة — إعداد وتطوير: أ/ أحمد ياسر فرحات</footer>
@@ -157,6 +206,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 
+const PERM_AR = {view:'عرض', add:'إضافة', edit:'تعديل', delete:'حذف', accept:'قبول', reject:'رفض', approve:'اعتماد', review:'مراجعة', export:'تصدير', download:'تنزيل', manage:'إدارة', settings:'إعدادات'};
 const ROLE_AR = {admin:'الأدمن الرئيسي',gov_supervisor:'مشرف المحافظة',region_supervisor:'مشرف المنطقة',data_entry:'مدخل البيانات',examiner:'المختبر',home_owner:'صاحب الدار',pending:'بدون وظيفة'};
 const STATUS_AR = {active:'نشط',warned:'تحذير',suspended:'موقوف مؤقتًا',pending:'قيد الاعتماد',disabled:'معطل'};
 const $ = (s)=>document.querySelector(s);
@@ -213,7 +263,7 @@ function renderShell(){
     $('#tabs').innerHTML=''; $('#panel').innerHTML='<div class="card"><h2>حسابك قيد الاعتماد</h2><p>تم إنشاء الحساب. يحتاج المسؤول إلى تحديد وظيفتك ونطاقك قبل أن تظهر لك البيانات.</p></div>';
     return;
   }
-  const tabs=[['dash','لوحة المتابعة'],['structure','البنية الإدارية']];
+  const tabs=[['structure','البنية الإدارية']];
   if(perms.has('view')) tabs.push(['homes','أصحاب الدور']);
   if(perms.has('accept')||perms.has('reject')||perms.has('review')) tabs.push(['reviews','المراجعات']);
   if(perms.has('edit')||perms.has('settings')) tabs.push(['cycles','دورات الاختبار']);
@@ -232,15 +282,130 @@ function renderShell(){
   if(profile.role_id==='admin') tabs.push(['export','التصدير والاستعادة']);
   if(perms.has('view')) tabs.push(['audit','سجل التدقيق']);
   tabs.push(['about','عن المرحلة']);
-  $('#tabs').innerHTML = tabs.map((t,i)=>`<button data-tab="${t[0]}" class="${i===0?'active':''}">${t[1]}</button>`).join('');
-  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{
-    $('#tabs').querySelectorAll('button').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active'); route(b.dataset.tab);
+  window.__tabs = tabs;
+  $('#tabs').innerHTML = tabs.map(t=>`<button data-tab="${t[0]}">${t[1]}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{ go(b.dataset.tab); });
+  const _n=$('#idName'), _r=$('#idRole');
+  if(_n) _n.textContent = (profile.full_name||profile.email||'');
+  if(_r) _r.textContent = (ROLE_AR[profile.role_id]||profile.role_id);
+  const _bp=$('#btnProfile'); if(_bp) _bp.onclick=()=>go('profile');
+  const _bh=$('#btnHome'); if(_bh) _bh.onclick=()=>go('home');
+  buildBottom(tabs);
+  go('home');
+}
+
+
+const PRIMARY = {
+  admin:['home','reviews','expenses','users'],
+  gov_supervisor:['home','reviews','committees','moves'],
+  region_supervisor:['home','reviews','committees','moves'],
+  data_entry:['home','homes','reviews','cycles'],
+  examiner:['home','moves','committees','profile'],
+  home_owner:['home','homes','profile'],
+  pending:['home','profile']
+};
+function buildBottom(tabs){
+  const bar=$('#bottom'); if(!bar) return;
+  const avail=tabs.map(t=>t[0]);
+  const prim=(PRIMARY[profile.role_id]||['home','profile']).filter(k=>k==='home'||k==='profile'||avail.includes(k)).slice(0,4);
+  const label=k=> k==='home'?'الرئيسية':(k==='profile'?'ملفي':(tabs.find(t=>t[0]===k)||[])[1]||k);
+  bar.innerHTML = prim.map(k=>`<button data-go="${k}">${label(k)}</button>`).join('')+
+    `<button data-go="__more">المزيد</button>`;
+  bar.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    if(b.dataset.go==='__more'){ $('#tabs').classList.toggle('open'); return; }
+    go(b.dataset.go);
   });
-  route(tabs[0][0]);
+}
+function go(tab){
+  $('#tabs').classList.remove('open');
+  $('#tabs').querySelectorAll('button').forEach(x=>x.classList.toggle('active', x.dataset.tab===tab));
+  document.querySelectorAll('#bottom button').forEach(x=>x.classList.toggle('on', x.dataset.go===tab));
+  route(tab);
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+const HOME_CARDS = {
+  admin:[
+    ['reviews','📥','الملفات المنتظرة','راجع ملفات الدور وقرر القبول أو الرفض'],
+    ['expenses','🧾','المصروفات','راجع واعتمد مصروفات المناطق'],
+    ['users','👤','الحسابات والصلاحيات','أضف حسابًا وحدد وظيفته ونطاقه'],
+    ['export','🗄️','التصدير والاستعادة','نسخة كاملة من البيانات بترتيب الاستعادة'],
+    ['audit','📋','سجل التدقيق','كل عملية حساسة ومن قام بها']
+  ],
+  gov_supervisor:[
+    ['reviews','📥','الملفات المنتظرة','ملفات دور محافظتك'],
+    ['committees','🗓️','اللجان والجدول','جدول الاختبارات الأسبوعي'],
+    ['moves','🚗','التحركات','متابعة تحركات المختبرين'],
+    ['indicators','📊','المؤشرات','أرقام للمراجعة بلا أحكام']
+  ],
+  region_supervisor:[
+    ['reviews','📥','الملفات المنتظرة','ملفات دور منطقتك'],
+    ['committees','🗓️','اللجان والجدول','تكليفات الأسبوع'],
+    ['moves','🚗','التحركات','متابعة المختبرين في منطقتك'],
+    ['planactual','✅','التكليف والتنفيذ','هل نُفِّذ التكليف وفي وقته؟']
+  ],
+  data_entry:[
+    ['homes','🏠','أصحاب الدور','أضف دارًا وطلابها'],
+    ['reviews','📥','المراجعات','حالة الملفات'],
+    ['cycles','🔄','دورات الاختبار','الدورات والأهلية']
+  ],
+  examiner:[
+    ['moves','🚗','تحركاتي','سجّل وصولك وانتهاءك من الدار'],
+    ['committees','🗓️','تكليفاتي','جدول الأسبوع واللجان'],
+    ['planactual','✅','التكليف والتنفيذ','مقارنة ما كُلفت به بما تم']
+  ],
+  home_owner:[
+    ['homes','🏠','داري','بيانات الدار والطلاب'],
+    ['reviews','📤','ملفي المرفوع','حالة الملف والقرار']
+  ],
+  pending:[]
+};
+
+async function viewStart(){
+  const p=$('#panel');
+  const cards=(HOME_CARDS[profile.role_id]||[]).filter(c=>window.__tabs.some(t=>t[0]===c[0]));
+  const hour=new Date().getHours();
+  const greet = hour<12?'صباح الخير':(hour<17?'نهارك سعيد':'مساء الخير');
+  p.innerHTML=`<div class="card" style="background:linear-gradient(135deg,#1a3956,#2b5a80);color:#fff;border:0">
+      <div style="font-size:14px;opacity:.85">${greet}</div>
+      <div style="font-size:22px;font-weight:800;margin-top:4px">${esc(profile.full_name||profile.email||'')}</div>
+      <div style="font-size:13px;opacity:.85;margin-top:6px">${ROLE_AR[profile.role_id]||profile.role_id}</div>
+    </div>
+    <div class="hgrid">
+      ${cards.map(([tab,icon,title,desc])=>`<div class="hcard" data-go="${tab}">
+        <div class="hicon">${icon}</div>
+        <div class="htitle">${title}</div>
+        <div class="hdesc">${desc}</div>
+      </div>`).join('') || '<div class="hcard"><div class="htitle">لا توجد إجراءات لحسابك بعد</div><div class="hdesc">تواصل مع المسؤول لتحديد وظيفتك.</div></div>'}
+    </div>`;
+  p.querySelectorAll('.hcard[data-go]').forEach(c=>c.onclick=()=>go(c.dataset.go));
+}
+
+function viewProfile(){
+  const st=profile.status;
+  const scopeTxt = scopes.length? scopes.map(s=>{
+    if(s.level==='org') return 'المؤسسة';
+    if(s.level==='governorate') return 'محافظة';
+    if(s.level==='region') return 'منطقة';
+    if(s.level==='home') return 'دار';
+    return s.level;
+  }).join('، ') : 'لا يوجد نطاق';
+  $('#panel').innerHTML=`<div class="card">
+    <h2>ملفي</h2>
+    <div class="grid">
+      <div><div class="muted">الاسم</div><div>${esc(profile.full_name||'—')}</div></div>
+      <div><div class="muted">البريد</div><div><code>${esc(profile.email||'')}</code></div></div>
+      <div><div class="muted">الوظيفة</div><div>${ROLE_AR[profile.role_id]||profile.role_id}</div></div>
+      <div><div class="muted">الحالة</div><div><span class="pill ${st==='active'?'ok':(st==='pending'?'warn':'')}">${STATUS_AR[st]||st}</span></div></div>
+      <div><div class="muted">النطاق</div><div>${scopeTxt}</div></div>
+      <div><div class="muted">صلاحياتي</div><div>${perms.size? [...perms].map(x=>PERM_AR[x]||x).join('، ') : 'لا صلاحيات'}</div></div>
+    </div>
+  </div>`;
 }
 
 function route(tab){
+  if(tab==='home') return viewStart();
+  if(tab==='profile') return viewProfile();
   if(tab==='structure') return viewStructure();
   if(tab==='dash') return viewDash();
   if(tab==='homes') return viewHomes();
@@ -262,6 +427,18 @@ function route(tab){
   if(tab==='audit') return viewAudit();
   if(tab==='about') return viewAbout();
 }
+
+
+function labelTables(root){
+  (root||document).querySelectorAll('#panel table').forEach(t=>{
+    const heads=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());
+    if(!heads.length) return;
+    t.querySelectorAll('tbody tr').forEach(tr=>{
+      [...tr.children].forEach((td,i)=>{ if(heads[i]) td.setAttribute('data-l', heads[i]); });
+    });
+  });
+}
+new MutationObserver(()=>labelTables()).observe(document.getElementById('panel')||document.body,{childList:true,subtree:true});
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
