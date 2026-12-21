@@ -458,7 +458,7 @@ async function loadPulse(){
     const {count}=await sb.from('monthly_movements').select('id',{count:'exact',head:true}).eq('movement_date',today);
     const n=count||0;
     if(n===0) return show(ICONS.car,0,'مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
-    if(n===1) return show(ICONS.car,1,'تحرك واحد مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    if(n===1) return show(ICONS.car,'','تحرك واحد مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
     if(n===2) return show(ICONS.car,2,'تحركان مسجّلان النهاردة — كمّل تسجيل الوصول أو الانتهاء');
     return show(ICONS.car,n,'تحركات مسجّلة النهاردة — كمّل تسجيل الوصول أو الانتهاء');
   }
@@ -466,7 +466,7 @@ async function loadPulse(){
   if(error){ box.innerHTML='<span class="ptxt">تعذر تحميل ملخص اليوم</span>'; return; }
   const n=data.submitted||0;
   if(n===0) return show(ICONS.check,0,'مفيش ملفات مستنية قرارك دلوقتي');
-  if(n===1) return show(ICONS.inbox,1,'ملف واحد مستني قرارك');
+  if(n===1) return show(ICONS.inbox,'','ملف واحد مستني قرارك');
   if(n===2) return show(ICONS.inbox,2,'ملفان مستنيان قرارك');
   if(n<=10) return show(ICONS.inbox,n,'ملفات مستنية قرارك');
   return show(ICONS.inbox,n,'ملفًا مستنية قرارك');
@@ -871,7 +871,8 @@ function parseArDate(v){
   return null;
 }
 function dateFieldHTML(id,value){
-  return `<span class="datefield" data-df="${id}"><input type="text" inputmode="numeric" placeholder="٢٠٢٦-١٢-٢٠" value="${value?toAr(value):''}" autocomplete="off"></span>`;
+  const shown = value? toAr(String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/,(m,y,mo,d)=>d+'-'+mo+'-'+y)) : '';
+  return `<span class="datefield" data-df="${id}"><input type="text" inputmode="numeric" dir="ltr" placeholder="٢٠-١٢-٢٠٢٦" value="${shown}" autocomplete="off"></span>`;
 }
 function attachDateFields(root){
   root.querySelectorAll('.datefield').forEach(df=>{
