@@ -450,20 +450,26 @@ async function loadPulse(){
   const box=$('#pulse'); if(!box) return;
   const role=profile.role_id;
   const show=(icon,num,text)=>{
-    box.innerHTML=`<span class="picon">${icon}</span><span class="pnum">${num}</span><span class="ptxt">${text}</span>`;
+    box.innerHTML=`<span class="picon">${icon}</span><span class="pnum">${toAr(num)}</span><span class="ptxt">${text}</span>`;
   };
+  const plural=(n,one,two,many)=>{ if(n===1) return one; if(n===2) return two; if(n>=3&&n<=10) return many; return many; };
   if(role==='examiner'){
     const today=new Date().toISOString().slice(0,10);
     const {count}=await sb.from('monthly_movements').select('id',{count:'exact',head:true}).eq('movement_date',today);
     const n=count||0;
-    if(n===0) return show(ICONS.car,'0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
-    return show(ICONS.car,n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    if(n===0) return show(ICONS.car,0,'مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
+    if(n===1) return show(ICONS.car,1,'تحرك واحد مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    if(n===2) return show(ICONS.car,2,'تحركان مسجّلان النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+    return show(ICONS.car,n,'تحركات مسجّلة النهاردة — كمّل تسجيل الوصول أو الانتهاء');
   }
   const {data,error}=await sb.rpc('fn_dashboard');
   if(error){ box.innerHTML='<span class="ptxt">تعذر تحميل ملخص اليوم</span>'; return; }
   const n=data.submitted||0;
-  if(n===0) return show(ICONS.check,'0','مفيش ملفات مستنية قرارك دلوقتي');
-  return show(ICONS.inbox,n,'ملفات مستنية قرارك');
+  if(n===0) return show(ICONS.check,0,'مفيش ملفات مستنية قرارك دلوقتي');
+  if(n===1) return show(ICONS.inbox,1,'ملف واحد مستني قرارك');
+  if(n===2) return show(ICONS.inbox,2,'ملفان مستنيان قرارك');
+  if(n<=10) return show(ICONS.inbox,n,'ملفات مستنية قرارك');
+  return show(ICONS.inbox,n,'ملفًا مستنية قرارك');
 }
 
 async function viewStart(){
@@ -532,13 +538,12 @@ function route(tab){
 
 function toAr(v){ return String(v==null?'':v).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]); }
 function arabizeDates(root){
-  const re=/\b(\d{4})-(\d{2})-(\d{2})\b/g;
   const walk=document.createTreeWalker(root||document.body, NodeFilter.SHOW_TEXT, null);
   let n;
   while(n=walk.nextNode()){
-    if(n.parentElement && (n.parentElement.tagName==='INPUT'||n.parentElement.tagName==='TEXTAREA')) continue;
-    if(re.test(n.nodeValue)){ n.nodeValue = n.nodeValue.replace(re,(m,y,mo,d)=>toAr(y)+'-'+toAr(mo)+'-'+toAr(d)); }
-    re.lastIndex=0;
+    const pe=n.parentElement;
+    if(pe && ['INPUT','TEXTAREA','SCRIPT','STYLE'].includes(pe.tagName)) continue;
+    if(/[0-9]/.test(n.nodeValue)) n.nodeValue = toAr(n.nodeValue);
   }
 }
 document.addEventListener('click',e=>{
@@ -780,7 +785,7 @@ async function viewReviews(){
   <table><thead><tr><th>الدار</th><th>الطلاب</th><th>الحالة</th><th>تاريخ الإرسال</th><th>إجراء</th></tr></thead><tbody>
   ${(data||[]).map(s=>`<tr><td>${esc(hname(s.home_id))}</td><td>${s.students_count}</td>
     <td><span class="pill ${s.status==='accepted'?'ok':(s.status==='rejected'?'warn':'')}">${SUB_AR[s.status]||s.status}</span></td>
-    <td>${s.submitted_at? new Date(s.submitted_at).toLocaleString('ar-EG'):'—'}</td>
+    <td>${s.submitted_at? new Date(s.submitted_at).toLocaleString('ar-EG'):''}</td>
     <td>${((perms.has('accept')||perms.has('reject')) && ['submitted','under_review'].includes(s.status))?`
       <button class="ghost" data-acc="${s.id}">قبول</button>
       <button class="danger" data-rej="${s.id}">رفض</button>`:(['submitted','under_review'].includes(s.status)?'—':'تم البت')}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا ملفات</td></tr>'}
