@@ -865,14 +865,14 @@ const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو',
 const AR_WD=['ح','ن','ث','ر','خ','ج','س'];
 const toLatin=s=>String(s||'').replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
 function parseArDate(v){
-  const t=toLatin(v).trim().replace(/[.\/]/g,'-');
+  const t=toLatin(String(v||'').replace(/[\u200E\u200F\u061C]/g,'')).trim().replace(/[.\/]/g,'-');
   let m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
   m=t.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/); if(m) return `${m[3]}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
   return null;
 }
 function dateFieldHTML(id,value){
-  const shown = value? toAr(String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/,(m,y,mo,d)=>d+'-'+mo+'-'+y)) : '';
-  return `<span class="datefield" data-df="${id}"><input type="text" inputmode="numeric" dir="ltr" placeholder="٢٠-١٢-٢٠٢٦" value="${shown}" autocomplete="off"></span>`;
+  const shown = value? '\u200E'+toAr(String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/,(m,y,mo,d)=>d+'-'+mo+'-'+y))+'\u200E' : '';
+  return `<span class="datefield" data-df="${id}"><input type="text" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="٢٠-١٢-٢٠٢٦" value="${shown}" autocomplete="off"></span>`;
 }
 function attachDateFields(root){
   root.querySelectorAll('.datefield').forEach(df=>{
