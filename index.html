@@ -110,6 +110,7 @@ table.elig{}
 .mini{padding:2px 8px;font-size:12px;border-radius:6px;background:#eef2f7;border:1px solid #cfd8e3;cursor:pointer}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
+header{display:none}
 .topbar{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 12px}
 .brandbtn{background:none;border:0;font-weight:800;color:var(--navy);font-size:17px;cursor:pointer;padding:0}
 .idname{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45vw}
@@ -146,6 +147,11 @@ table.elig{}
   table tbody td:before{content:attr(data-l);color:var(--muted);font-size:12px;font-weight:600}
   table tbody td:empty{display:none}
 }
+
+.pulse{background:linear-gradient(135deg,#1a3956,#2b5a80);color:#fff;border-radius:16px;padding:18px 20px;margin-bottom:14px;display:flex;align-items:center;gap:14px}
+.pulse .pnum{font-size:30px;font-weight:800;line-height:1}
+.pulse .ptxt{font-size:15px;opacity:.95;line-height:1.6}
+.pulse .picon{font-size:26px}
 </style>
 </head>
 <body>
@@ -182,6 +188,7 @@ table.elig{}
       <span id="idRole" class="pill ok"></span>
       <span class="spacer"></span>
       <button id="btnProfile" class="ghost mini">ملفي</button>
+      <button id="btnOut2" class="ghost mini">خروج</button>
     </div>
     <div class="shell">
       <nav class="tabs" id="tabs"></nav>
@@ -289,6 +296,7 @@ function renderShell(){
   if(_n) _n.textContent = (profile.full_name||profile.email||'');
   if(_r) _r.textContent = (ROLE_AR[profile.role_id]||profile.role_id);
   const _bp=$('#btnProfile'); if(_bp) _bp.onclick=()=>go('profile');
+  const _bo=$('#btnOut2'); if(_bo) _bo.onclick=async()=>{ await sb.auth.signOut(); profile=null; show('auth'); };
   const _bh=$('#btnHome'); if(_bh) _bh.onclick=()=>go('home');
   buildBottom(tabs);
   go('home');
@@ -361,16 +369,31 @@ const HOME_CARDS = {
   pending:[]
 };
 
+
+async function loadPulse(){
+  const box=$('#pulse'); if(!box) return;
+  const role=profile.role_id;
+  const show=(icon,num,text)=>{
+    box.innerHTML=`<span class="picon">${icon}</span><span class="pnum">${num}</span><span class="ptxt">${text}</span>`;
+  };
+  if(role==='examiner'){
+    const today=new Date().toISOString().slice(0,10);
+    const {count}=await sb.from('monthly_movements').select('id',{count:'exact',head:true}).eq('movement_date',today);
+    const n=count||0;
+    if(n===0) return show('🚗','0','مفيش تحرك مسجّل النهاردة — سجّل وصولك لما توصل الدار');
+    return show('🚗',n,'تحرك مسجّل النهاردة — كمّل تسجيل الوصول أو الانتهاء');
+  }
+  const {data,error}=await sb.rpc('fn_dashboard');
+  if(error){ box.innerHTML='<span class="ptxt">تعذر تحميل ملخص اليوم</span>'; return; }
+  const n=data.submitted||0;
+  if(n===0) return show('✅','0','مفيش ملفات مستنية قرارك دلوقتي');
+  return show('📥',n,'ملفات مستنية قرارك');
+}
+
 async function viewStart(){
   const p=$('#panel');
   const cards=(HOME_CARDS[profile.role_id]||[]).filter(c=>window.__tabs.some(t=>t[0]===c[0]));
-  const hour=new Date().getHours();
-  const greet = hour<12?'صباح الخير':(hour<17?'نهارك سعيد':'مساء الخير');
-  p.innerHTML=`<div class="card" style="background:linear-gradient(135deg,#1a3956,#2b5a80);color:#fff;border:0">
-      <div style="font-size:14px;opacity:.85">${greet}</div>
-      <div style="font-size:22px;font-weight:800;margin-top:4px">${esc(profile.full_name||profile.email||'')}</div>
-      <div style="font-size:13px;opacity:.85;margin-top:6px">${ROLE_AR[profile.role_id]||profile.role_id}</div>
-    </div>
+  p.innerHTML=`<div id="pulse" class="pulse">…</div>
     <div class="hgrid">
       ${cards.map(([tab,icon,title,desc])=>`<div class="hcard" data-go="${tab}">
         <div class="hicon">${icon}</div>
@@ -379,6 +402,7 @@ async function viewStart(){
       </div>`).join('') || '<div class="hcard"><div class="htitle">لا توجد إجراءات لحسابك بعد</div><div class="hdesc">تواصل مع المسؤول لتحديد وظيفتك.</div></div>'}
     </div>`;
   p.querySelectorAll('.hcard[data-go]').forEach(c=>c.onclick=()=>go(c.dataset.go));
+  loadPulse();
 }
 
 function viewProfile(){
